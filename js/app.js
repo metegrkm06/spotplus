@@ -317,6 +317,18 @@ class App {
       this.playNextTrack();
     });
 
+    events.on('auth:changed', async () => {
+      const user = state.auth.user;
+      const avatarImg = document.querySelector('#topbar-avatar img');
+      if (avatarImg && user?.avatarUrl) {
+        avatarImg.src = user.avatarUrl;
+      }
+      const playlists = await spotify.getPlaylists();
+      state.library.playlists = playlists;
+      this.renderSidebar();
+      views.render(state.currentPage);
+    });
+
     events.on('winamp:scale', (scale) => {
       winamp.applyScale(scale);
     });

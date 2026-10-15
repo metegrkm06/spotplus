@@ -30,6 +30,13 @@ class SpotifastHandler(SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-cache, must-revalidate')
         super().end_headers()
 
+    def translate_path(self, path):
+        # Strip query string and fragment for route matching
+        clean_path = path.split('?', 1)[0].split('#', 1)[0]
+        if clean_path in ('/login', '/login/'):
+            return os.path.join(DIRECTORY, 'index.html')
+        return super().translate_path(path)
+
     def guess_type(self, path):
         # Ensure audio and web types are properly mapped
         if path.endswith('.mp3'):

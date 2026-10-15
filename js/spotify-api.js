@@ -87,20 +87,25 @@ export class SpotifyClient {
     }
   }
 
-  getRedirectUri() {
-    // Current origin + path without hash/query
-    return window.location.origin + window.location.pathname;
+  getRedirectUri(clientId) {
+    const id = clientId || state.settings.clientId || 'd420a117a32841c2b3474932e49fb54b';
+    // The shared public client ID d420a117a32841c2b3474932e49fb54b requires exact redirect_uri http://127.0.0.1:8989/login
+    if (id === 'd420a117a32841c2b3474932e49fb54b' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost') {
+      return 'http://127.0.0.1:8989/login';
+    }
+    return `${window.location.origin}/login`;
   }
 
   async login() {
     const clientId = state.settings.clientId || 'd420a117a32841c2b3474932e49fb54b';
-    const redirectUri = this.getRedirectUri();
+    const redirectUri = this.getRedirectUri(clientId);
     const verifier = generateRandomString(64);
     const hashed = await sha256(verifier);
     const challenge = base64UrlEncode(hashed);
 
-    // Save verifier to sessionStorage for code exchange
+    // Save verifier to both sessionStorage and localStorage for resilience across redirects
     sessionStorage.setItem('spotifast_pkce_verifier', verifier);
+    localStorage.setItem('spotifast_pkce_verifier', verifier);
 
     const params = new URLSearchParams({
       client_id: clientId,
@@ -108,7 +113,8 @@ export class SpotifyClient {
       redirect_uri: redirectUri,
       code_challenge_method: 'S256',
       code_challenge: challenge,
-      scope: SPOTIFY_SCOPES
+      scope: SPOTIFY_SCOPES,
+      show_dialog: 'true'
     });
 
     window.location.href = `${SPOTIFY_AUTH_URL}?${params.toString()}`;
@@ -121,22 +127,23 @@ export class SpotifyClient {
 
     if (error) {
       console.error('Spotify Auth Error:', error);
-      // Clean query params
-      window.history.replaceState({}, document.title, window.location.pathname);
+      sessionStorage.removeItem('spotifast_pkce_verifier');
+      localStorage.removeItem('spotifast_pkce_verifier');
+      window.history.replaceState({}, document.title, '/');
       return false;
     }
 
     if (!code) return false;
 
-    const verifier = sessionStorage.getItem('spotifast_pkce_verifier');
+    const verifier = sessionStorage.getItem('spotifast_pkce_verifier') || localStorage.getItem('spotifast_pkce_verifier');
     if (!verifier) {
-      console.warn('No PKCE verifier found in sessionStorage');
-      window.history.replaceState({}, document.title, window.location.pathname);
+      console.warn('No PKCE verifier found in storage');
+      window.history.replaceState({}, document.title, '/');
       return false;
     }
 
     const clientId = state.settings.clientId || 'd420a117a32841c2b3474932e49fb54b';
-    const redirectUri = this.getRedirectUri();
+    const redirectUri = this.getRedirectUri(clientId);
 
     try {
       const response = await fetch(SPOTIFY_TOKEN_URL, {
@@ -167,7 +174,8 @@ export class SpotifyClient {
         }));
 
         sessionStorage.removeItem('spotifast_pkce_verifier');
-        window.history.replaceState({}, document.title, window.location.pathname);
+        localStorage.removeItem('spotifast_pkce_verifier');
+        window.history.replaceState({}, document.title, '/');
 
         await this.loadUserProfile();
         this.initWebPlaybackSdk();
@@ -178,7 +186,9 @@ export class SpotifyClient {
       console.error('Token exchange error:', err);
     }
 
-    window.history.replaceState({}, document.title, window.location.pathname);
+    sessionStorage.removeItem('spotifast_pkce_verifier');
+    localStorage.removeItem('spotifast_pkce_verifier');
+    window.history.replaceState({}, document.title, '/');
     return false;
   }
 
