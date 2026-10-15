@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spotifast — Spotify, native and fast</title>
+  <link rel="icon" type="image/svg+xml" href="spotifast-upstream/docs/assets/images/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/winamp.css">
+  <link rel="stylesheet" href="css/visualizer.css">
+</head>
+<body class="theme-dark">
+
+  <div id="app-shell">
+
+    <!-- Top Navigation Bar -->
+    <header id="topbar">
+      <div class="topbar-left">
+        <div class="history-nav-btns">
+          <button class="icon-btn-round" id="topbar-btn-back" title="Go back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <button class="icon-btn-round" id="topbar-btn-forward" title="Go forward">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+        <div class="search-box-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="topbar-search-input" class="topbar-search-input" placeholder="What do you want to play?" />
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="device-badge" id="topbar-device-badge" title="Active Playback Device">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+          <span id="topbar-device-name">Spotifast Web</span>
+        </div>
+
+        <button class="topbar-btn" id="topbar-btn-winamp" title="Toggle Winamp Mini Player (Ctrl+M)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+          <span>Winamp</span>
+        </button>
+
+        <button class="topbar-btn" id="topbar-btn-milkdrop" title="Toggle MilkDrop Visualizer (V)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
+          <span>MilkDrop</span>
+        </button>
+
+        <button class="topbar-btn" id="topbar-btn-settings" title="Settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+
+        <div class="avatar-badge" id="topbar-avatar" title="Account / Profile">
+          <img src="https://picsum.photos/seed/spotifast1/300/300" alt="Avatar" />
+        </div>
+      </div>
+    </header>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar">
+      <div class="sidebar-logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="#1ed760"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+        <span class="logo-text">Spotifast</span>
+        <span class="logo-tag">WEB</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="sidebar-item active" id="nav-home">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+          <span>Home</span>
+        </div>
+        <div class="sidebar-item" id="nav-search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <span>Search</span>
+        </div>
+        <div class="sidebar-item" id="nav-liked">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+          <span>Liked Songs</span>
+        </div>
+      </nav>
+
+      <div class="sidebar-library-header">
+        <span class="library-heading">Your Library</span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="cursor:pointer; opacity:0.7;"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      </div>
+
+      <div class="filter-chips">
+        <button class="filter-chip active" data-filter="all">All</button>
+        <button class="filter-chip" data-filter="playlists">Playlists</button>
+        <button class="filter-chip" data-filter="artists">Artists</button>
+        <button class="filter-chip" data-filter="albums">Albums</button>
+      </div>
+
+      <div class="sidebar-playlists-scroll" id="sidebar-playlists">
+        <!-- Rendered dynamically -->
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main id="main-viewport">
+      <!-- Views rendered dynamically -->
+    </main>
+
+    <!-- Bottom Player Bar -->
+    <footer id="player-bar">
+      <!-- Ambient Visualizer Background Canvas -->
+      <canvas id="playerbar-vis-canvas"></canvas>
+
+      <!-- Left: Currently Playing Info -->
+      <div class="player-left">
+        <div class="player-cover">
+          <img id="player-cover-img" src="assets/skin/main.png" alt="Album Cover" />
+        </div>
+        <div class="player-track-info">
+          <span class="player-track-name" id="player-track-name">Rosewood</span>
+          <span class="player-track-artist" id="player-track-artist">Bonobo</span>
+        </div>
+        <button class="action-btn-icon" id="player-btn-like" title="Save to Liked Songs">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+        </button>
+      </div>
+
+      <!-- Center: Playback Controls & Scrubber -->
+      <div class="player-center">
+        <div class="player-controls">
+          <button class="player-control-btn" id="player-btn-shuffle" title="Enable shuffle">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+          </button>
+          <button class="player-control-btn" id="player-btn-prev" title="Previous track (Ctrl+Left)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"></line></svg>
+          </button>
+          <button class="player-play-btn" id="player-btn-play" title="Play / Pause (Space)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="player-control-btn" id="player-btn-next" title="Next track (Ctrl+Right)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"></line></svg>
+          </button>
+          <button class="player-control-btn" id="player-btn-repeat" title="Enable repeat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+          </button>
+        </div>
+
+        <div class="player-playback-bar">
+          <span class="time-stamp" id="player-time-current">0:00</span>
+          <input type="range" id="player-scrubber" class="player-scrubber" min="0" max="100" value="0" step="0.1" />
+          <span class="time-stamp" id="player-time-total">3:00</span>
+        </div>
+      </div>
+
+      <!-- Right: Lyrics, Queue, Volume, Winamp Toggle -->
+      <div class="player-right">
+        <button class="player-control-btn" id="player-btn-lyrics" title="Lyrics (L)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        </button>
+        <button class="player-control-btn" id="player-btn-queue" title="Queue (Q)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+        </button>
+        <button class="player-control-btn" id="player-btn-miniplayer" title="Winamp Mini Player (Ctrl+M)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+        </button>
+        <button class="player-control-btn" id="player-btn-visualizer" title="MilkDrop Visualizer (V)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
+        </button>
+        <div class="volume-bar">
+          <button class="player-control-btn" id="player-btn-vol" title="Mute / Unmute">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+          </button>
+          <input type="range" id="player-vol-slider" class="vol-slider" min="0" max="1" step="0.01" value="0.8" />
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Winamp 2 Floating Mini Player Window (Ctrl+M) -->
+  <div id="winamp-container" class="hidden">
+    <!-- Winamp Main Window (275x116px) -->
+    <div id="winamp-main" class="winamp-window">
+      <div class="winamp-titlebar">
+        <button class="winamp-win-btn" id="winamp-main-minimize" title="Minimize"></button>
+        <button class="winamp-win-btn" id="winamp-main-shade" title="Shade mode"></button>
+        <button class="winamp-win-btn" id="winamp-main-close" title="Close mini player"></button>
+      </div>
+
+      <!-- Play Status Glyph -->
+      <div id="winamp-play-status" class="status-paused"></div>
+
+      <!-- Digital Clock Display -->
+      <div id="winamp-time" title="Click to toggle elapsed/remaining">
+        <span class="digit" id="winamp-digit-min-tens">0</span>
+        <span class="digit" id="winamp-digit-min-ones">0</span>
+        <span class="colon">:</span>
+        <span class="digit" id="winamp-digit-sec-tens">0</span>
+        <span class="digit" id="winamp-digit-sec-ones">0</span>
+      </div>
+
+      <!-- Marquee Title -->
+      <div class="winamp-marquee-wrap">
+        <div id="winamp-marquee">Spotifast - Spotify, native and fast</div>
+      </div>
+
+      <!-- Kbps & Khz Readouts -->
+      <div class="winamp-kbps">320</div>
+      <div class="winamp-khz">44</div>
+
+      <!-- 19-Band Spectrum Analyzer & Oscilloscope Canvas -->
+      <canvas id="winamp-vis-canvas" width="75" height="16" title="Click to cycle visualizer mode"></canvas>
+
+      <!-- Seeker Track & Thumb -->
+      <div id="winamp-seek-track">
+        <div id="winamp-seek-thumb"></div>
+      </div>
+
+      <!-- Volume Slider -->
+      <input type="range" id="winamp-vol-slider" min="0" max="1" step="0.01" value="0.8" />
+
+      <!-- EQ & Playlist Toggles -->
+      <button class="winamp-toggle-btn active" id="winamp-btn-eq" title="Toggle Equalizer"></button>
+      <button class="winamp-toggle-btn active" id="winamp-btn-pl" title="Toggle Playlist"></button>
+
+      <!-- Transport Buttons -->
+      <button class="winamp-cbutton" id="winamp-btn-prev" title="Previous"></button>
+      <button class="winamp-cbutton" id="winamp-btn-play" title="Play"></button>
+      <button class="winamp-cbutton" id="winamp-btn-pause" title="Pause"></button>
+      <button class="winamp-cbutton" id="winamp-btn-stop" title="Stop"></button>
+      <button class="winamp-cbutton" id="winamp-btn-next" title="Next"></button>
+      <button class="winamp-cbutton" id="winamp-btn-eject" title="Return to Main Spotifast UI"></button>
+
+      <!-- Shuffle & Repeat -->
+      <button class="winamp-shufrep" id="winamp-btn-shuffle" title="Shuffle"></button>
+      <button class="winamp-shufrep" id="winamp-btn-repeat" title="Repeat"></button>
+    </div>
+
+    <!-- Winamp Equalizer Window (275x116px) -->
+    <div id="winamp-eq" class="winamp-window">
+      <div class="winamp-titlebar">
+        <button class="winamp-win-btn" id="winamp-eq-close" title="Close EQ"></button>
+      </div>
+      <button id="winamp-eq-on" class="active" title="Toggle EQ"></button>
+      <select id="winamp-eq-presets" title="Equalizer Presets">
+        <option value="Flat">Flat</option>
+        <option value="Rock">Rock</option>
+        <option value="Pop">Pop</option>
+        <option value="Bass Boost">Bass Boost</option>
+        <option value="Club">Club</option>
+        <option value="Techno">Techno</option>
+        <option value="Classical">Classical</option>
+        <option value="Vocal Boost">Vocal Boost</option>
+      </select>
+
+      <div class="winamp-eq-sliders-row">
+        <!-- Preamp -->
+        <input type="range" id="winamp-eq-preamp" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="Preamp" />
+        <!-- 10 Bands -->
+        <input type="range" id="winamp-eq-band-0" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="60 Hz" />
+        <input type="range" id="winamp-eq-band-1" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="170 Hz" />
+        <input type="range" id="winamp-eq-band-2" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="310 Hz" />
+        <input type="range" id="winamp-eq-band-3" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="600 Hz" />
+        <input type="range" id="winamp-eq-band-4" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="1 kHz" />
+        <input type="range" id="winamp-eq-band-5" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="3 kHz" />
+        <input type="range" id="winamp-eq-band-6" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="6 kHz" />
+        <input type="range" id="winamp-eq-band-7" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="12 kHz" />
+        <input type="range" id="winamp-eq-band-8" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="14 kHz" />
+        <input type="range" id="winamp-eq-band-9" class="eq-band-slider" min="-12" max="12" value="0" step="0.5" title="16 kHz" />
+      </div>
+    </div>
+
+    <!-- Winamp Playlist Window -->
+    <div id="winamp-playlist" class="winamp-window">
+      <div class="winamp-playlist-header">
+        <span>SPOTIFAST PLAYLIST</span>
+        <span id="winamp-pl-count">20 tracks</span>
+      </div>
+      <div id="winamp-playlist-items">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- MilkDrop Fullscreen Visualizer Overlay (V) -->
+  <div id="milkdrop-container" class="hidden">
+    <div class="milkdrop-hud">
+      <button class="milkdrop-btn" id="milkdrop-btn-preset">Next Preset (Space)</button>
+      <button class="milkdrop-btn" id="milkdrop-btn-close">Close (Esc)</button>
+    </div>
+    <canvas id="milkdrop-canvas"></canvas>
+  </div>
+
+  <!-- Main JavaScript Bundle -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
