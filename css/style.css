@@ -777,6 +777,59 @@ body {
   color: var(--color-secondary);
 }
 
+.lyrics-offset-pill {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 2px 6px;
+  gap: 4px;
+  margin-top: 12px;
+  user-select: none;
+}
+
+.lyrics-offset-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 14px;
+  font-weight: 700;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.lyrics-offset-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.lyrics-offset-btn:active {
+  transform: scale(0.9);
+}
+
+.lyrics-offset-badge {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+  padding: 0 4px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.lyrics-offset-badge:hover {
+  color: var(--color-accent, #1ed760);
+}
+
 .lyrics-lines {
   display: flex;
   flex-direction: column;
@@ -1007,6 +1060,7 @@ body {
 .player-scrubber {
   flex: 1;
   -webkit-appearance: none;
+  appearance: none;
   height: 4px;
   border-radius: 2px;
   background: linear-gradient(to right, #ffffff 0%, #ffffff var(--seek-before-width, 0%), rgba(255, 255, 255, 0.22) var(--seek-before-width, 0%), rgba(255, 255, 255, 0.22) 100%);
@@ -1019,6 +1073,12 @@ body {
 .player-scrubber:hover {
   height: 6px;
   background: linear-gradient(to right, var(--color-accent, #1ed760) 0%, var(--color-accent, #1ed760) var(--seek-before-width, 0%), rgba(255, 255, 255, 0.35) var(--seek-before-width, 0%), rgba(255, 255, 255, 0.35) 100%);
+}
+
+.player-scrubber::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+  border: none;
 }
 
 .player-scrubber::-webkit-slider-thumb {

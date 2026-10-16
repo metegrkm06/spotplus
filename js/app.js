@@ -333,8 +333,14 @@ class App {
       views.render(page);
       this.markActiveNav(page);
     });
-    events.on('playback:state', () => this.updateMeta());
-    events.on('playback:track', () => this.updateMeta());
+    events.on('playback:state', () => {
+      this.updateMeta();
+      this.updateProgress();
+    });
+    events.on('playback:track', () => {
+      this.updateMeta();
+      this.updateProgress();
+    });
     events.on('playback:progress', () => this.updateProgress());
     events.on('playback:volume', ({ volume, isMuted }) => {
       const v = isMuted ? 0 : volume;
@@ -429,5 +435,9 @@ class App {
 }
 
 const app = new App();
-window.addEventListener('DOMContentLoaded', () => app.init());
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => app.init());
+} else {
+  app.init();
+}
 export default app;

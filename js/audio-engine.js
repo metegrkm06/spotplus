@@ -77,6 +77,7 @@ class PlaybackController {
     state.playback.positionMs = ms;
     this.anchorPos = ms;
     this.anchorTs = performance.now();
+    events.emit('playback:progress', { positionMs: ms, durationMs: state.playback.durationMs });
   }
 
   _tick() {

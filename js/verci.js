@@ -5,7 +5,16 @@
 
 import { state, events, saveSettings, toast } from './state.js';
 import { audio } from './audio-engine.js';
-import { fetchLyrics, esc, pickImage, formatDuration } from './views.js';
+import { esc, pickImage, formatDuration } from './views.js';
+import {
+  linerClock,
+  fetchLinerLyrics,
+  applyLyricsOffset,
+  calcWordProgress,
+  groupSyllablesIntoWords,
+  getTrackOffset,
+  saveTrackOffset,
+} from './lyrics-engine.js';
 
 // Curated dictionary of lyric words mapped to icons / emojis (SF Symbols / Emojis)
 export const VERCI_ICONS = {
@@ -65,8 +74,10 @@ export class VerciLyricsPlayer {
   constructor() {
     this.container = null;
     this.lyricsData = null;
+    this.baseLines = [];
     this.processedLines = [];
     this.currentTrackUri = null;
+    this.offsetMs = 0;
     this.activeLineIdx = -1;
     this.activeWordIdx = -1;
     this.style = state.settings.verciStyle || 'fisheye-v2'; // 'fisheye-v2' | 'visual' | 'ship' | 'fisheye' | 'fisheye-visual'
@@ -75,6 +86,7 @@ export class VerciLyricsPlayer {
     this.isLockscreen = false;
     this.isMinimized = false;
     this.clockTimer = null;
+    this.clockUnsub = null;
     this.isDragging = false;
     this.dragOffset = { x: 0, y: 0 };
   }
@@ -89,8 +101,26 @@ export class VerciLyricsPlayer {
     this.applyPalette(this.paletteMode);
 
     events.on('playback:track', () => this.handleTrackChange());
-    events.on('playback:progress', ({ positionMs }) => this.updateProgress(positionMs));
-    events.on('playback:state', () => this.updatePlayState());
+    events.on('playback:progress', ({ positionMs, durationMs }) => {
+      linerClock.updatePlaybackState({
+        isPlaying: state.playback.isPlaying,
+        positionMs,
+        durationMs: durationMs || state.playback.durationMs,
+      });
+    });
+    events.on('playback:state', (pb) => {
+      this.updatePlayState();
+      linerClock.updatePlaybackState({
+        isPlaying: pb?.isPlaying ?? state.playback.isPlaying,
+        positionMs: pb?.positionMs ?? state.playback.positionMs,
+        durationMs: pb?.durationMs ?? state.playback.durationMs,
+      });
+    });
+
+    this.clockUnsub = linerClock.subscribe((estimatedMs, isPlaying) => {
+      if (!state.ui.verciOpen) return;
+      this.onClockTick(estimatedMs, isPlaying);
+    });
   }
 
   open() {
@@ -209,12 +239,54 @@ export class VerciLyricsPlayer {
     }
   }
 
+  _formatOffsetBadge(ms) {
+    if (ms === 0) return '0.0s';
+    const sign = ms > 0 ? '+' : '';
+    const abs = Math.abs(ms);
+    if (abs % 100 === 0) {
+      return `${sign}${(ms / 1000).toFixed(1)}s`;
+    }
+    return `${sign}${(ms / 1000).toFixed(2)}s`;
+  }
+
+  _updateOffsetBadge() {
+    const badge = this.container?.querySelector('#verci-offset-val');
+    if (badge) badge.textContent = this._formatOffsetBadge(this.offsetMs);
+  }
+
+  setOffset(offsetMs) {
+    this.offsetMs = offsetMs;
+    if (this.currentTrackUri) {
+      saveTrackOffset(this.currentTrackUri, this.offsetMs);
+    }
+    this._updateOffsetBadge();
+    this._applyCurrentOffset();
+    this._renderLyrics();
+    this.onClockTick(linerClock.getEstimatedTime(), state.playback.isPlaying);
+  }
+
+  adjustOffset(deltaMs) {
+    this.setOffset(this.offsetMs + deltaMs);
+  }
+
+  _applyCurrentOffset() {
+    if (!this.baseLines?.length) {
+      this.processedLines = [];
+      return;
+    }
+    const withOffset = applyLyricsOffset({ syncedLines: this.baseLines }, this.offsetMs);
+    this.processedLines = withOffset.syncedLines || [];
+  }
+
   async handleTrackChange() {
     const track = state.playback.currentTrack;
     if (!track || track.type !== 'track') {
       this.currentTrackUri = null;
       this.lyricsData = null;
+      this.baseLines = [];
       this.processedLines = [];
+      this.offsetMs = 0;
+      this._updateOffsetBadge();
       this._renderEmpty('Play a track to see word-by-word lyrics.');
       this._updateHeaderTrack(null);
       return;
@@ -225,107 +297,74 @@ export class VerciLyricsPlayer {
     this.activeLineIdx = -1;
     this.activeWordIdx = -1;
 
+    // Load saved track offset from localStorage (matching Liner lyricsStore)
+    this.offsetMs = getTrackOffset(track.uri);
+    this._updateOffsetBadge();
+
     this._updateHeaderTrack(track);
     this.extractAlbumPalette(track);
-
     this._renderLoading();
 
     try {
-      const lyr = await fetchLyrics(track);
+      const lyr = await fetchLinerLyrics(track);
       if (this.currentTrackUri !== track.uri) return; // stale response
 
-      if (!lyr || !lyr.lines?.length) {
+      if (!lyr || (!lyr.syncedLines?.length && !lyr.plainLyrics)) {
         this.lyricsData = null;
+        this.baseLines = [];
         this.processedLines = [];
-        this._renderEmpty('No synced lyrics found on lrclib.net for this track.');
+        this._renderEmpty('No lyrics found for this track.');
         return;
       }
 
       this.lyricsData = lyr;
-      this.processedLines = this._processWordTimings(lyr, track.duration_ms || state.playback.durationMs);
+
+      if (!lyr.syncedLines?.length && lyr.plainLyrics) {
+        this.baseLines = [];
+        this.processedLines = [];
+        this._renderPlainLyrics(lyr.plainLyrics);
+        return;
+      }
+
+      this.baseLines = lyr.syncedLines;
+      this._applyCurrentOffset();
       this._renderLyrics();
-      this.updateProgress(state.playback.positionMs);
+      this.onClockTick(linerClock.getEstimatedTime(), state.playback.isPlaying);
     } catch (e) {
-      console.error('Verci lyric fetch error:', e);
+      console.error('Lyrics++ fetch error:', e);
       this._renderEmpty('Could not load lyrics. Please try again.');
     }
   }
 
-  _processWordTimings(lyricData, totalDurationMs) {
-    const lines = lyricData.lines;
-    const processed = [];
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const nextLine = lines[i + 1];
-      const startTime = line.time;
-      let rawGap = nextLine ? (nextLine.time - startTime) : 4000;
-      if (rawGap <= 0) rawGap = 3500;
-
-      const rawWords = line.text.trim().split(/\s+/).filter(Boolean);
-      if (!rawWords.length) {
-        processed.push({
-          index: i,
-          time: startTime,
-          endTime: startTime + rawGap,
-          text: '',
-          words: [],
-        });
-        continue;
-      }
-
-      // Natural singing tempo: ~260ms - 340ms per word.
-      // Capping singing duration avoids words dragging across long instrumental gaps.
-      const wordCount = rawWords.length;
-      const naturalDuration = Math.max(700, wordCount * 280 + 350);
-      const activeDuration = Math.min(rawGap, naturalDuration);
-      const singingEndTime = startTime + activeDuration;
-
-      const totalWeight = rawWords.reduce((acc, w) => acc + Math.max(2, w.length), 0);
-      let currentWordStart = startTime;
-      const words = rawWords.map((word, wIdx) => {
-        const weight = Math.max(2, word.length);
-        const wordDur = Math.round(activeDuration * (weight / totalWeight));
-        const wStart = currentWordStart;
-        const wEnd = wIdx === wordCount - 1 ? singingEndTime : wStart + wordDur;
-        currentWordStart = wEnd;
-
-        const cleanKey = word.toLowerCase().replace(/[^a-z0-9]/g, '');
-        const icon = VERCI_ICONS[cleanKey] || null;
-
-        return {
-          word,
-          startTime: wStart,
-          endTime: wEnd,
-          icon,
-        };
-      });
-
-      processed.push({
-        index: i,
-        time: startTime,
-        endTime: startTime + rawGap,
-        singingEndTime,
-        text: line.text,
-        words,
-      });
-    }
-
-    return processed;
+  _renderPlainLyrics(plainText) {
+    const stack = this.container?.querySelector('#verci-lyrics-stack');
+    if (!stack) return;
+    const lines = plainText.split('\n');
+    stack.innerHTML = lines.map((l) => `<div class="verci-line plain">${esc(l) || '&nbsp;'}</div>`).join('');
+    this.activeLineIdx = -1;
   }
 
   updateProgress(positionMs) {
+    linerClock.updatePlaybackState({
+      isPlaying: state.playback.isPlaying,
+      positionMs,
+      durationMs: state.playback.durationMs,
+    });
+    this.onClockTick(linerClock.getEstimatedTime(), state.playback.isPlaying);
+  }
+
+  onClockTick(estimatedMs, isPlaying) {
     if (!this.processedLines.length || !this.lyricsData?.synced) return;
 
-    // Vocal lead offset: browser Web Playback SDK has buffer latency (~250-300ms).
-    // Adding 280ms lead offset ensures lyric highlights directly on vocal articulation.
-    const VOCAL_LEAD_MS = 280;
-    const syncTime = positionMs + VOCAL_LEAD_MS;
-
-    // 1. Find active line
+    // 1. Find active line using Liner anticipation (cued up to 450ms early)
     let activeLineIdx = -1;
     for (let i = 0; i < this.processedLines.length; i++) {
-      if (syncTime >= this.processedLines[i].time) {
+      const line = this.processedLines[i];
+      const prevEnd = i > 0 && this.processedLines[i - 1].words?.length
+        ? this.processedLines[i - 1].words[this.processedLines[i - 1].words.length - 1].endMs
+        : (i > 0 ? this.processedLines[i - 1].timeMs : 0);
+      const targetEarlyMs = Math.max(prevEnd, line.timeMs - 450);
+      if (estimatedMs >= targetEarlyMs) {
         activeLineIdx = i;
       } else {
         break;
@@ -355,27 +394,25 @@ export class VerciLyricsPlayer {
       this._scrollActiveLineIntoView('smooth');
     }
 
-    // 2. Find and update word-by-word lighting within active line
+    // 2. Word-by-word syllable lighting within active line (using Liner calcWordProgress)
     if (activeLineIdx >= 0 && activeLineIdx < this.processedLines.length) {
       const activeLineData = this.processedLines[activeLineIdx];
       const activeLineEl = lineEls[activeLineIdx];
       if (!activeLineEl) return;
 
       const wordEls = activeLineEl.querySelectorAll('.verci-word');
-      activeLineData.words.forEach((w, wIdx) => {
+      activeLineData.words?.forEach((w, wIdx) => {
         const wordEl = wordEls[wIdx];
         if (!wordEl) return;
 
-        const isPast = syncTime >= w.endTime;
-        const isCurrent = syncTime >= w.startTime && syncTime < w.endTime;
+        const isPast = estimatedMs >= w.endMs;
+        const isCurrent = estimatedMs >= w.timeMs && estimatedMs < w.endMs;
 
         wordEl.classList.toggle('lit', isPast || isCurrent);
         wordEl.classList.toggle('current', isCurrent);
 
-        if (isCurrent) {
-          const wordProgress = Math.min(1, Math.max(0, (syncTime - w.startTime) / Math.max(1, w.endTime - w.startTime)));
-          wordEl.style.setProperty('--word-progress', `${Math.round(wordProgress * 100)}%`);
-        }
+        const pct = calcWordProgress(estimatedMs, w);
+        wordEl.style.setProperty('--word-progress', `${pct.toFixed(1)}%`);
       });
     }
 
@@ -493,6 +530,13 @@ export class VerciLyricsPlayer {
             <option value="violet">Cyber Violet</option>
           </select>
 
+          <!-- Liner Timing Offset Control -->
+          <div class="verci-offset-wrap" title="Timing offset (Click badge to reset)">
+            <button class="verci-offset-btn" id="verci-offset-minus" title="Earlier (-0.1s)">−</button>
+            <span class="verci-offset-badge" id="verci-offset-val">${this._formatOffsetBadge(this.offsetMs)}</span>
+            <button class="verci-offset-btn" id="verci-offset-plus" title="Later (+0.1s)">+</button>
+          </div>
+
           <!-- Window Action Buttons -->
           <button class="verci-tool-btn" id="verci-btn-lockscreen" title="Lock screen mode">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
@@ -557,6 +601,10 @@ export class VerciLyricsPlayer {
 
     $('verci-style-select')?.addEventListener('change', (e) => this.applyStyle(e.target.value));
     $('verci-palette-select')?.addEventListener('change', (e) => this.applyPalette(e.target.value));
+    $('verci-offset-minus')?.addEventListener('click', () => this.adjustOffset(-100));
+    $('verci-offset-plus')?.addEventListener('click', () => this.adjustOffset(100));
+    $('verci-offset-val')?.addEventListener('click', () => this.setOffset(0));
+
     $('verci-btn-lockscreen')?.addEventListener('click', () => this.toggleLockscreen());
     $('verci-btn-minimize')?.addEventListener('click', () => this.toggleMinimize());
     $('verci-btn-close')?.addEventListener('click', () => this.close());
@@ -569,8 +617,19 @@ export class VerciLyricsPlayer {
 
     const scrub = $('verci-lock-scrubber');
     if (scrub) {
+      scrub.addEventListener('input', (e) => {
+        if (!state.playback.durationMs) return;
+        const pct = parseFloat(e.target.value);
+        scrub.style.setProperty('--lock-seek-percent', `${pct}%`);
+        const targetMs = (pct / 100) * state.playback.durationMs;
+        linerClock.seek(targetMs);
+        const lockCur = this.container?.querySelector('#verci-lock-time-cur');
+        if (lockCur) lockCur.textContent = formatDuration(targetMs);
+      });
       scrub.addEventListener('change', () => {
-        const ms = (parseFloat(scrub.value) / 100) * (state.playback.durationMs || 0);
+        if (!state.playback.durationMs) return;
+        const ms = (parseFloat(scrub.value) / 100) * state.playback.durationMs;
+        linerClock.seek(ms);
         audio.seek(ms);
       });
     }
@@ -579,8 +638,10 @@ export class VerciLyricsPlayer {
     const viewport = $('verci-viewport');
     viewport?.addEventListener('click', (e) => {
       const lineEl = e.target.closest('.verci-line');
-      if (lineEl && lineEl.dataset.time) {
-        audio.seek(+lineEl.dataset.time);
+      if (lineEl && lineEl.dataset.time !== undefined) {
+        const t = +lineEl.dataset.time;
+        linerClock.seek(t);
+        audio.seek(t);
       }
     });
   }
@@ -596,18 +657,24 @@ export class VerciLyricsPlayer {
 
     const html = this.processedLines
       .map((line, lIdx) => {
-        if (!line.words.length) {
-          return `<div class="verci-line empty" data-line-idx="${lIdx}" data-time="${line.time}">&nbsp;</div>`;
+        const lineTime = line.timeMs ?? line.time;
+        if (!line.words || !line.words.length) {
+          return `<div class="verci-line empty" data-line-idx="${lIdx}" data-time="${lineTime}">&nbsp;</div>`;
         }
 
         const wordsHtml = line.words
           .map((w, wIdx) => {
-            const iconHtml = w.icon ? `<span class="verci-icon">${w.icon}</span>` : '';
-            return `<span class="verci-word" data-w-idx="${wIdx}" data-start="${w.startTime}" data-end="${w.endTime}">${esc(w.word)}${iconHtml}</span>`;
+            const wordText = w.text ?? w.word ?? '';
+            const cleanKey = wordText.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+            const icon = w.icon || VERCI_ICONS[cleanKey] || null;
+            const iconHtml = icon ? `<span class="verci-icon">${icon}</span>` : '';
+            const wStart = w.timeMs ?? w.startTime;
+            const wEnd = w.endMs ?? w.endTime;
+            return `<span class="verci-word" data-w-idx="${wIdx}" data-start="${wStart}" data-end="${wEnd}">${esc(wordText)}${iconHtml}</span>`;
           })
-          .join(' ');
+          .join('');
 
-        return `<div class="verci-line" data-line-idx="${lIdx}" data-time="${line.time}">${wordsHtml}</div>`;
+        return `<div class="verci-line" data-line-idx="${lIdx}" data-time="${lineTime}">${wordsHtml}</div>`;
       })
       .join('');
 

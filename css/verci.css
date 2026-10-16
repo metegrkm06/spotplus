@@ -124,6 +124,59 @@
   color: #ffffff;
 }
 
+/* Liner Lyrics Offset Pill (ported from tryliner/desktop) */
+.verci-offset-wrap {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 1px 3px;
+  gap: 2px;
+  user-select: none;
+}
+
+.verci-offset-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  font-weight: 700;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.verci-offset-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.verci-offset-btn:active {
+  transform: scale(0.9);
+}
+
+.verci-offset-badge {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  padding: 0 4px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.verci-offset-badge:hover {
+  color: var(--verci-highlight, #fb6e90);
+}
+
 .verci-tool-btn {
   background: transparent;
   border: none;

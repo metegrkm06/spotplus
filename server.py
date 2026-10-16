@@ -9,7 +9,7 @@ import sys
 import os
 import socket
 import webbrowser
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 # Ensure UTF-8 stdout even on Windows legacy codepages
 if hasattr(sys.stdout, 'reconfigure'):
@@ -18,9 +18,19 @@ if hasattr(sys.stdout, 'reconfigure'):
 PORT = 8989
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 
+class SpotifastServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
 class SpotifastHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            pass
 
     def end_headers(self):
         # Allow cross-origin requests & embeds
@@ -80,7 +90,7 @@ def main():
     print(" Press Ctrl+C to stop.")
     print("=" * 60)
 
-    server = HTTPServer(('127.0.0.1', port), SpotifastHandler)
+    server = SpotifastServer(('127.0.0.1', port), SpotifastHandler)
 
     if '--no-browser' not in sys.argv:
         try:

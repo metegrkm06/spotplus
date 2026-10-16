@@ -3,6 +3,14 @@
 import { state, events, navigateTo, saveSettings, toast } from './state.js';
 import { spotify, uriId, uriType, DEFAULT_CLIENT_ID } from './spotify-api.js';
 import { audio } from './audio-engine.js';
+import {
+  fetchLinerLyrics,
+  linerClock,
+  applyLyricsOffset,
+  getTrackOffset,
+  saveTrackOffset,
+  lyricsCache,
+} from './lyrics-engine.js';
 
 const PLACEHOLDER =
   "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><rect width='300' height='300' fill='%231d2127'/><text x='150' y='168' font-size='90' text-anchor='middle' fill='%236e7784'>♪</text></svg>";
@@ -102,38 +110,8 @@ function errorPanel(e) {
     </div></div>`;
 }
 
-export const lyricsCache = new Map();
-
 export async function fetchLyrics(track) {
-  if (!track || !track.name) return null;
-  if (lyricsCache.has(track.uri)) return lyricsCache.get(track.uri);
-  const params = new URLSearchParams({
-    track_name: track.name,
-    artist_name: track.artists?.[0]?.name || '',
-    album_name: track.album?.name || '',
-    duration: Math.round((track.duration_ms || 0) / 1000),
-  });
-  let result = null;
-  try {
-    const res = await fetch(`https://lrclib.net/api/get?${params}`);
-    if (res.ok) {
-      const d = await res.json();
-      if (d.syncedLyrics) {
-        const lines = [];
-        for (const raw of d.syncedLyrics.split('\n')) {
-          const m = raw.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/);
-          if (m) lines.push({ time: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: m[3] });
-        }
-        result = { synced: true, lines };
-      } else if (d.plainLyrics) {
-        result = { synced: false, lines: d.plainLyrics.split('\n').map((text) => ({ time: 0, text })) };
-      }
-    }
-  } catch {
-    /* offline lyrics service */
-  }
-  lyricsCache.set(track.uri, result);
-  return result;
+  return fetchLinerLyrics(track);
 }
 
 export class ViewManager {
@@ -152,6 +130,11 @@ export class ViewManager {
     container.addEventListener('dblclick', (e) => this._onDblClick(e));
 
     events.on('playback:progress', ({ positionMs }) => this._syncLyrics(positionMs));
+    linerClock.subscribe((estimatedMs) => {
+      if (state.currentPage.type === 'lyrics') {
+        this._syncLyrics(estimatedMs);
+      }
+    });
     events.on('playback:track', () => {
       if (state.currentPage.type === 'lyrics') this.render(state.currentPage);
       this._markPlaying();
@@ -541,21 +524,93 @@ export class ViewManager {
     const track = state.playback.currentTrack;
     if (!track || track.type !== 'track')
       return { html: '<div class="view-content view-lyrics"><div class="lyrics-container"><p class="empty-msg">Play a song to see its lyrics.</p></div></div>' };
+
     const lyr = await this.fetchLyrics(track);
-    const head = `<div class="lyrics-header"><h2>${esc(track.name)}</h2><p>${esc(track.artists.map((a) => a.name).join(', '))}</p></div>`;
-    if (!lyr)
-      return { html: `<div class="view-content view-lyrics"><div class="lyrics-container">${head}<p class="empty-msg">No lyrics found for this song.</p></div></div>` };
+    const trackKey = track.uri || track.id;
+    let offsetMs = getTrackOffset(trackKey);
+
+    const formatOffset = (ms) => {
+      if (ms === 0) return '0.0s';
+      const sign = ms > 0 ? '+' : '';
+      const abs = Math.abs(ms);
+      return abs % 100 === 0 ? `${sign}${(ms / 1000).toFixed(1)}s` : `${sign}${(ms / 1000).toFixed(2)}s`;
+    };
+
+    const getProcessedLines = () => {
+      if (!lyr) return [];
+      const withOffset = applyLyricsOffset(lyr, offsetMs);
+      return withOffset.syncedLines || withOffset.lines || [];
+    };
+
+    const head = () => `
+      <div class="lyrics-header">
+        <h2>${esc(track.name)}</h2>
+        <p>${esc(track.artists.map((a) => a.name).join(', '))}</p>
+        ${lyr?.synced ? `
+          <div class="lyrics-offset-pill" title="Timing offset (Click to reset)">
+            <button class="lyrics-offset-btn" id="view-offset-minus" title="Earlier (-0.1s)">−</button>
+            <span class="lyrics-offset-badge" id="view-offset-val">${formatOffset(offsetMs)}</span>
+            <button class="lyrics-offset-btn" id="view-offset-plus" title="Later (+0.1s)">+</button>
+          </div>
+        ` : ''}
+      </div>`;
+
+    if (!lyr || (!lyr.syncedLines?.length && !lyr.plainLyrics)) {
+      return { html: `<div class="view-content view-lyrics"><div class="lyrics-container">${head()}<p class="empty-msg">No lyrics found for this song.</p></div></div>` };
+    }
+
+    const renderLines = (lines) => {
+      if (!lyr.synced && lyr.plainLyrics) {
+        return lyr.plainLyrics.split('\n').map((text) => `<div class="lyrics-line plain">${esc(text) || '&nbsp;'}</div>`).join('');
+      }
+      return lines
+        .map((l, i) => `<div class="lyrics-line ${lyr.synced ? '' : 'plain'}" data-t="${l.timeMs ?? l.time}" data-i="${i}">${esc(l.text) || '&nbsp;'}</div>`)
+        .join('');
+    };
+
     return {
-      html: `<div class="view-content view-lyrics"><div class="lyrics-container">${head}<div class="lyrics-lines">${lyr.lines
-        .map((l, i) => `<div class="lyrics-line ${lyr.synced ? '' : 'plain'}" data-t="${l.time}" data-i="${i}">${esc(l.text) || '&nbsp;'}</div>`)
-        .join('')}</div></div></div>`,
+      html: `<div class="view-content view-lyrics"><div class="lyrics-container">${head()}<div class="lyrics-lines" id="view-lyrics-lines">${renderLines(getProcessedLines())}</div></div></div>`,
       after: () => {
-        this.lyrics = lyr.synced ? lyr : null;
+        let lines = getProcessedLines();
+        this.lyrics = lyr.synced ? { synced: true, lines } : null;
         this.lyricsIdx = -1;
-        this.container.querySelectorAll('.lyrics-line').forEach((el) =>
-          el.addEventListener('click', () => lyr.synced && audio.seek(+el.dataset.t))
-        );
-        this._syncLyrics(state.playback.positionMs);
+
+        const bindLines = () => {
+          this.container.querySelectorAll('.lyrics-line').forEach((el) =>
+            el.addEventListener('click', () => {
+              if (lyr.synced && el.dataset.t !== undefined) {
+                const t = +el.dataset.t;
+                linerClock.seek(t);
+                audio.seek(t);
+              }
+            })
+          );
+        };
+        bindLines();
+
+        const minusBtn = document.getElementById('view-offset-minus');
+        const plusBtn = document.getElementById('view-offset-plus');
+        const badge = document.getElementById('view-offset-val');
+
+        const updateOffset = (newOffset) => {
+          offsetMs = newOffset;
+          saveTrackOffset(trackKey, offsetMs);
+          if (badge) badge.textContent = formatOffset(offsetMs);
+          lines = getProcessedLines();
+          this.lyrics = { synced: true, lines };
+          const linesEl = document.getElementById('view-lyrics-lines');
+          if (linesEl) {
+            linesEl.innerHTML = renderLines(lines);
+            bindLines();
+          }
+          this._syncLyrics(linerClock.getEstimatedTime());
+        };
+
+        minusBtn?.addEventListener('click', () => updateOffset(offsetMs - 100));
+        plusBtn?.addEventListener('click', () => updateOffset(offsetMs + 100));
+        badge?.addEventListener('click', () => updateOffset(0));
+
+        this._syncLyrics(linerClock.getEstimatedTime());
       },
     };
   }
@@ -563,7 +618,19 @@ export class ViewManager {
   _syncLyrics(positionMs) {
     if (!this.lyrics || state.currentPage.type !== 'lyrics') return;
     let idx = -1;
-    for (let i = 0; i < this.lyrics.lines.length; i++) if (positionMs >= this.lyrics.lines[i].time) idx = i;
+    const lines = this.lyrics.lines;
+    for (let i = 0; i < lines.length; i++) {
+      const lineTime = lines[i].timeMs ?? lines[i].time;
+      const prevEnd = i > 0 && lines[i - 1].words?.length
+        ? lines[i - 1].words[lines[i - 1].words.length - 1].endMs
+        : (i > 0 ? (lines[i - 1].timeMs ?? lines[i - 1].time) : 0);
+      const targetEarlyMs = Math.max(prevEnd, lineTime - 450);
+      if (positionMs >= targetEarlyMs) {
+        idx = i;
+      } else {
+        break;
+      }
+    }
     if (idx === this.lyricsIdx) return;
     this.lyricsIdx = idx;
     const els = this.container.querySelectorAll('.lyrics-line');
