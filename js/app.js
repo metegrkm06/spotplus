@@ -1,437 +1,422 @@
-// Spotifast Web - Main Application Orchestrator
-// Coordinates Navigation, Playback, Visualizers, Keyboard Shortcuts, and Views
+// Spotifast Web - Application orchestrator (real Spotify account only, no demo data)
 
-import { state, events, navigateTo, navigateBack, navigateForward, saveSettings } from './state.js';
-import { spotify } from './spotify-api.js';
+import { state, events, navigateTo, navigateBack, navigateForward, saveSettings, toast } from './state.js';
+import { spotify, DEFAULT_CLIENT_ID } from './spotify-api.js';
 import { audio } from './audio-engine.js';
 import { visualizer } from './visualizer.js';
 import { milkdrop } from './milkdrop.js';
 import { winamp } from './winamp.js';
-import { views } from './views.js';
-import { DEMO_TRACKS, DEMO_PLAYLISTS } from './demo-data.js';
+import { views, esc, pickImage, formatDuration } from './views.js';
+
+const $ = (id) => document.getElementById(id);
 
 class App {
-  async init() {
-    console.log('⚡ Initializing Spotifast Web...');
+  constructor() {
+    this.dragging = false;
+    this.booted = false;
+    this.searchTimer = null;
+  }
 
-    // 1. Apply theme
+  async init() {
+    if (location.hostname === 'localhost') {
+      // Spotify only accepts loopback IP redirect URIs.
+      location.replace(location.href.replace('localhost', '127.0.0.1'));
+      return;
+    }
+
     document.body.className = `theme-${state.settings.theme}`;
     document.documentElement.style.setProperty('--color-accent', state.settings.accentColor);
 
-    // 2. Attach UI elements
-    views.attach(document.getElementById('main-viewport'));
-    winamp.attach(document.getElementById('winamp-container'));
-    milkdrop.attach(
-      document.getElementById('milkdrop-container'),
-      document.getElementById('milkdrop-canvas')
-    );
-
-    const playerBarCanvas = document.getElementById('playerbar-vis-canvas');
-    if (playerBarCanvas) {
-      visualizer.attachPlayerBarCanvas(playerBarCanvas);
+    views.attach($('main-viewport'));
+    winamp.attach($('winamp-container'));
+    milkdrop.attach($('milkdrop-container'), $('milkdrop-canvas'));
+    const barCanvas = $('playerbar-vis-canvas');
+    if (barCanvas) {
+      visualizer.attachPlayerBarCanvas(barCanvas);
       window.addEventListener('resize', () => visualizer.resizePlayerBar());
     }
 
-    // 3. Handle OAuth Callback if returning from Spotify authorize
-    await spotify.handleCallback();
-
-    // 4. Load initial library
-    const playlists = await spotify.getPlaylists();
-    state.library.playlists = playlists;
-    state.queue.next = DEMO_TRACKS;
-
-    // Set initial default track
-    if (!state.playback.currentTrack && DEMO_TRACKS[0]) {
-      state.playback.currentTrack = DEMO_TRACKS[0];
-      state.playback.durationMs = DEMO_TRACKS[0].duration_ms;
-    }
-
-    // 5. Render Sidebar & Initial View
-    this.renderSidebar();
-    views.render(state.currentPage);
-    this.updatePlayerBar();
-
-    // 6. Bind global event listeners
     this.bindTopbar();
     this.bindSidebar();
     this.bindPlayerBar();
-    this.bindKeyboardShortcuts();
-    this.bindGlobalEvents();
-
-    // 7. Start visualizer loop
+    this.bindKeyboard();
+    this.bindEvents();
+    this.bindGate();
     visualizer.start();
 
-    console.log('🚀 Spotifast Web is ready!');
+    let callbackError = null;
+    try {
+      await spotify.handleCallback();
+    } catch (e) {
+      callbackError = e.message;
+    }
+
+    if (!spotify.isSignedIn()) {
+      this.showGate(callbackError);
+      return;
+    }
+    await this.bootstrap();
   }
 
-  renderSidebar() {
-    const listEl = document.getElementById('sidebar-playlists');
-    if (!listEl) return;
-
-    listEl.innerHTML = '';
-    const playlists = state.library.playlists || [];
-
-    playlists.forEach(pl => {
-      const item = document.createElement('div');
-      item.className = 'sidebar-item playlist-item';
-      item.dataset.playlistId = pl.id;
-      item.innerHTML = `
-        <img src="${pl.images?.[0]?.url || 'assets/skin/main.png'}" class="sidebar-item-thumb" />
-        <div class="sidebar-item-info">
-          <span class="sidebar-item-name">${pl.name}</span>
-          <span class="sidebar-item-sub">Playlist • ${pl.owner?.display_name || 'Spotify'}</span>
-        </div>
-      `;
-      item.addEventListener('click', () => navigateTo('playlist', pl.id));
-      listEl.appendChild(item);
+  // ---------- Login gate ----------
+  bindGate() {
+    $('gate-redirect').value = spotify.redirectUri;
+    $('gate-client-id').value = state.settings.clientId;
+    $('gate-client-id').placeholder = `Empty = shared (${DEFAULT_CLIENT_ID.slice(0, 6)}…)`;
+    $('gate-signin').addEventListener('click', () => {
+      state.settings.clientId = $('gate-client-id').value.trim();
+      saveSettings();
+      spotify.login();
     });
   }
 
-  bindTopbar() {
-    // History Back / Forward
-    const btnBack = document.getElementById('topbar-btn-back');
-    const btnFwd = document.getElementById('topbar-btn-forward');
+  showGate(error = null) {
+    $('login-gate').classList.remove('hidden');
+    const el = $('gate-error');
+    el.textContent = error || '';
+    el.classList.toggle('hidden', !error);
+  }
 
-    btnBack?.addEventListener('click', () => navigateBack());
-    btnFwd?.addEventListener('click', () => navigateForward());
+  hideGate() {
+    $('login-gate').classList.add('hidden');
+  }
 
-    // Search Input
-    const searchInput = document.getElementById('topbar-search-input');
-    searchInput?.addEventListener('input', (e) => {
-      state.ui.searchQuery = e.target.value.trim();
-      if (state.currentPage.type !== 'search') {
-        navigateTo('search');
-      } else {
-        views.renderSearch();
-      }
-    });
+  // ---------- Boot after sign-in ----------
+  async bootstrap() {
+    let user;
+    try {
+      user = await spotify.me();
+    } catch (e) {
+      let msg = `${e.message} (HTTP ${e.status || '?'})`;
+      if (e.status === 403)
+        msg += ' - Spotify blocked this app for your account. The shared Client ID only works for allowlisted accounts: create your own app (steps below), paste its Client ID and sign in again.';
+      spotify.logout();
+      this.showGate(msg);
+      return;
+    }
+    state.auth.status = 'connected';
+    state.auth.user = user;
+    this.hideGate();
+    this.updateAccountUi();
 
-    // Winamp Toggle Button in Topbar
-    document.getElementById('topbar-btn-winamp')?.addEventListener('click', () => {
-      winamp.toggle();
-    });
+    try {
+      state.library.playlists = await spotify.myPlaylists();
+    } catch (e) {
+      toast(`Could not load your playlists: ${e.message}`, 'error', 9000);
+    }
+    this.renderSidebar();
+    views.render(state.currentPage);
 
-    // Milkdrop Toggle Button in Topbar
-    document.getElementById('topbar-btn-milkdrop')?.addEventListener('click', () => {
-      milkdrop.toggle();
-    });
+    spotify.initWebPlayer();
+    if (!this.booted) {
+      audio.start();
+      this.booted = true;
+    }
+    this.updateMeta();
+    this.updateProgress();
+    if (user.product !== 'premium')
+      toast('Your account is not Spotify Premium: browsing works, but in-browser playback needs Premium.', 'error', 10000);
+  }
 
-    // Settings Button in Topbar
-    document.getElementById('topbar-btn-settings')?.addEventListener('click', () => {
-      navigateTo('settings');
-    });
+  updateAccountUi() {
+    const u = state.auth.user;
+    const img = document.querySelector('#topbar-avatar img');
+    if (img) img.src = u?.avatarUrl || pickImage([]);
+    if (u) $('topbar-avatar').title = `${u.displayName} (${u.product})`;
+  }
 
-    // Account Dropdown / Avatar
-    const avatar = document.getElementById('topbar-avatar');
-    avatar?.addEventListener('click', () => {
-      navigateTo('settings');
-    });
+  // ---------- Sidebar ----------
+  async ensureLibrary(kind) {
+    const loaders = {
+      albums: () => spotify.savedAlbums(),
+      artists: () => spotify.followedArtists(),
+      shows: () => spotify.savedShows(),
+    };
+    if (state.library[kind]?.length || !loaders[kind]) return;
+    try {
+      state.library[kind] = await loaders[kind]();
+    } catch (e) {
+      console.warn(`library ${kind}`, e);
+    }
+  }
+
+  async renderSidebar() {
+    const el = $('sidebar-playlists');
+    if (!el) return;
+    const f = state.ui.activeFilter;
+    const kinds = f === 'all' ? ['albums', 'artists', 'shows'] : f === 'playlists' ? [] : [f === 'podcasts' ? 'shows' : f];
+    await Promise.all(kinds.map((k) => this.ensureLibrary(k)));
+    if (f !== state.ui.activeFilter) return;
+
+    const items = [];
+    if (f === 'all' || f === 'playlists')
+      items.push({ nav: 'liked:', name: 'Liked Songs', sub: 'Playlist', img: null, liked: true });
+    if (f === 'all' || f === 'playlists')
+      for (const p of state.library.playlists)
+        items.push({ nav: `playlist:${p.id}`, name: p.name, sub: `Playlist • ${p.owner?.display_name || ''}`, img: pickImage(p.images, 64) });
+    if (f === 'all' || f === 'albums')
+      for (const a of state.library.albums)
+        items.push({ nav: `album:${a.id}`, name: a.name, sub: `Album • ${a.artists?.[0]?.name || ''}`, img: pickImage(a.images, 64) });
+    if (f === 'all' || f === 'artists')
+      for (const a of state.library.artists)
+        items.push({ nav: `artist:${a.id}`, name: a.name, sub: 'Artist', img: pickImage(a.images, 64), round: true });
+    if (f === 'all' || f === 'podcasts')
+      for (const s of state.library.shows)
+        items.push({ nav: `show:${s.id}`, name: s.name, sub: `Podcast • ${s.publisher}`, img: pickImage(s.images, 64) });
+
+    el.innerHTML = items
+      .map(
+        (i) => `<div class="sidebar-item playlist-item" data-nav="${esc(i.nav)}">
+          ${i.liked ? '<div class="sidebar-item-thumb liked-mini">♥</div>' : `<img src="${esc(i.img)}" class="sidebar-item-thumb ${i.round ? 'round' : ''}" loading="lazy" alt="" />`}
+          <div class="sidebar-item-info"><span class="sidebar-item-name">${esc(i.name)}</span><span class="sidebar-item-sub">${esc(i.sub)}</span></div></div>`
+      )
+      .join('');
+    this.markActiveNav(state.currentPage);
+  }
+
+  markActiveNav(page) {
+    document.querySelectorAll('.sidebar-item').forEach((i) => i.classList.remove('active'));
+    const key = page.id ? `${page.type}:${page.id}` : `${page.type}:`;
+    document.querySelectorAll('#sidebar [data-nav]').forEach((el) => el.classList.toggle('active', el.dataset.nav === key));
+    if (page.type === 'home') $('nav-home')?.classList.add('active');
+    if (page.type === 'search') $('nav-search')?.classList.add('active');
   }
 
   bindSidebar() {
-    // Navigation Links
-    document.getElementById('nav-home')?.addEventListener('click', () => navigateTo('home'));
-    document.getElementById('nav-search')?.addEventListener('click', () => {
-      document.getElementById('topbar-search-input')?.focus();
+    $('nav-home').addEventListener('click', () => navigateTo('home'));
+    $('nav-search').addEventListener('click', () => {
+      $('topbar-search-input').focus();
       navigateTo('search');
     });
-    document.getElementById('nav-liked')?.addEventListener('click', () => navigateTo('liked'));
-
-    // Filter Chips
-    document.querySelectorAll('.filter-chip').forEach(chip => {
+    $('nav-liked').addEventListener('click', () => navigateTo('liked'));
+    $('sidebar').addEventListener('click', (e) => {
+      const nav = e.target.closest('.playlist-item[data-nav]');
+      if (nav) {
+        const raw = nav.dataset.nav;
+        const i = raw.indexOf(':');
+        navigateTo(raw.slice(0, i), raw.slice(i + 1) || null);
+      }
+    });
+    document.querySelectorAll('.filter-chip').forEach((chip) =>
       chip.addEventListener('click', () => {
-        document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+        document.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
         chip.classList.add('active');
         state.ui.activeFilter = chip.dataset.filter;
-      });
-    });
+        this.renderSidebar();
+      })
+    );
   }
 
+  // ---------- Topbar ----------
+  bindTopbar() {
+    $('topbar-btn-back').addEventListener('click', navigateBack);
+    $('topbar-btn-forward').addEventListener('click', navigateForward);
+
+    $('topbar-search-input').addEventListener('input', (e) => {
+      state.ui.searchQuery = e.target.value;
+      clearTimeout(this.searchTimer);
+      this.searchTimer = setTimeout(() => {
+        if (state.currentPage.type === 'search') views.render(state.currentPage);
+        else navigateTo('search');
+      }, 350);
+    });
+
+    $('topbar-btn-winamp').addEventListener('click', () => winamp.toggle());
+    $('topbar-btn-milkdrop').addEventListener('click', () => milkdrop.toggle());
+    $('topbar-btn-settings').addEventListener('click', () => navigateTo('settings'));
+    $('topbar-avatar').addEventListener('click', () => navigateTo('settings'));
+
+    $('topbar-device-badge').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleDevices();
+    });
+    document.addEventListener('click', () => $('devices-popover')?.classList.add('hidden'));
+    $('devices-popover').addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  toggleDevices() {
+    const pop = $('devices-popover');
+    if (!pop.classList.contains('hidden')) return pop.classList.add('hidden');
+    pop.classList.remove('hidden');
+    pop.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+    views.loadDevices(pop);
+  }
+
+  // ---------- Player bar ----------
   bindPlayerBar() {
-    // Play / Pause
-    const btnPlay = document.getElementById('player-btn-play');
-    btnPlay?.addEventListener('click', () => {
-      if (state.playback.isPlaying) {
-        audio.pause();
-      } else {
-        if (state.playback.currentTrack) {
-          audio.resume();
-        } else if (state.queue.next[0]) {
-          audio.playTrack(state.queue.next[0]);
-        }
-      }
+    $('player-btn-play').addEventListener('click', () => audio.toggle());
+    $('player-btn-prev').addEventListener('click', () => audio.previous());
+    $('player-btn-next').addEventListener('click', () => audio.next());
+    $('player-btn-shuffle').addEventListener('click', () => audio.toggleShuffle());
+    $('player-btn-repeat').addEventListener('click', () => audio.cycleRepeat());
+    $('player-btn-like').addEventListener('click', () => audio.toggleLike());
+
+    const scrub = $('player-scrubber');
+    scrub.addEventListener('input', () => {
+      this.dragging = true;
+      const ms = (parseFloat(scrub.value) / 100) * (state.playback.durationMs || 0);
+      $('player-time-current').textContent = formatDuration(ms);
+      scrub.style.setProperty('--seek-before-width', `${scrub.value}%`);
+    });
+    scrub.addEventListener('change', () => {
+      audio.seek((parseFloat(scrub.value) / 100) * (state.playback.durationMs || 0));
+      this.dragging = false;
     });
 
-    // Previous / Next
-    document.getElementById('player-btn-prev')?.addEventListener('click', () => {
-      this.playPreviousTrack();
+    $('player-vol-slider').addEventListener('input', (e) => audio.setVolume(parseFloat(e.target.value)));
+    $('player-btn-vol').addEventListener('click', () => audio.setMuted(!state.playback.isMuted));
+
+    $('player-btn-lyrics').addEventListener('click', () => (state.currentPage.type === 'lyrics' ? navigateBack() : navigateTo('lyrics')));
+    $('player-btn-queue').addEventListener('click', () => (state.currentPage.type === 'queue' ? navigateBack() : navigateTo('queue')));
+    $('player-btn-miniplayer').addEventListener('click', () => winamp.toggle());
+    $('player-btn-visualizer').addEventListener('click', () => milkdrop.toggle());
+
+    $('player-track-name').addEventListener('click', () => {
+      const id = state.playback.currentTrack?.album?.id;
+      if (id) navigateTo('album', id);
+    });
+    $('player-track-artist').addEventListener('click', () => {
+      const id = state.playback.currentTrack?.artists?.[0]?.id;
+      if (id) navigateTo('artist', id);
     });
 
-    document.getElementById('player-btn-next')?.addEventListener('click', () => {
-      this.playNextTrack();
-    });
-
-    // Scrubber
-    const scrubber = document.getElementById('player-scrubber');
-    if (scrubber) {
-      scrubber.addEventListener('input', (e) => {
-        const pct = parseFloat(e.target.value) / 100;
-        const posMs = pct * (state.playback.durationMs || 180000);
-        audio.seek(posMs);
-      });
-    }
-
-    // Volume
-    const volSlider = document.getElementById('player-vol-slider');
-    volSlider?.addEventListener('input', (e) => {
-      audio.setVolume(parseFloat(e.target.value));
-    });
-
-    const volMuteBtn = document.getElementById('player-btn-vol');
-    volMuteBtn?.addEventListener('click', () => {
-      audio.setMuted(!state.playback.isMuted);
-    });
-
-    // Lyrics Button
-    document.getElementById('player-btn-lyrics')?.addEventListener('click', () => {
-      if (state.currentPage.type === 'lyrics') {
-        navigateBack();
-      } else {
-        navigateTo('lyrics');
-      }
-    });
-
-    // Queue Button
-    document.getElementById('player-btn-queue')?.addEventListener('click', () => {
-      if (state.currentPage.type === 'queue') {
-        navigateBack();
-      } else {
-        navigateTo('queue');
-      }
-    });
-
-    // Mini Player Button (Winamp)
-    document.getElementById('player-btn-miniplayer')?.addEventListener('click', () => {
-      winamp.toggle();
-    });
-
-    // Milkdrop Fullscreen Button
-    document.getElementById('player-btn-visualizer')?.addEventListener('click', () => {
-      milkdrop.toggle();
-    });
-
-    // Ambient Player Bar Canvas Click to cycle mode
-    const playerBarCanvas = document.getElementById('playerbar-vis-canvas');
-    playerBarCanvas?.addEventListener('click', () => {
+    $('playerbar-vis-canvas').addEventListener('click', () => {
       const modes = ['spectrum', 'waveform', 'off'];
-      const nextIdx = (modes.indexOf(state.settings.playerBarVis) + 1) % modes.length;
-      state.settings.playerBarVis = modes[nextIdx];
+      state.settings.playerBarVis = modes[(modes.indexOf(state.settings.playerBarVis) + 1) % modes.length];
       saveSettings();
     });
+
+    $('milkdrop-btn-preset').addEventListener('click', () => milkdrop.nextPreset());
+    $('milkdrop-btn-close').addEventListener('click', () => milkdrop.close());
   }
 
-  playNextTrack() {
-    if (state.queue.next.length > 0) {
-      const next = state.queue.next.shift();
-      state.queue.history.push(state.playback.currentTrack);
-      audio.playTrack(next);
-      winamp.renderPlaylist();
-    }
+  updateMeta() {
+    const p = state.playback;
+    const t = p.currentTrack;
+    $('player-track-name').textContent = t ? t.name : 'Nothing playing';
+    $('player-track-artist').textContent = t ? t.artists.map((a) => a.name).join(', ') : '';
+    $('player-cover-img').src = t ? pickImage(t.album?.images, 128) : pickImage([]);
+    $('player-time-total').textContent = formatDuration(p.durationMs);
+    document.title = t && p.isPlaying ? `${t.name} • ${t.artists[0]?.name || ''} — Spotifast` : 'Spotifast — Spotify, native and fast';
+
+    $('player-btn-play').innerHTML = p.isPlaying
+      ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+      : '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    $('player-btn-shuffle').classList.toggle('active', p.shuffle);
+    $('player-btn-repeat').classList.toggle('active', p.repeat !== 'off');
+    $('player-btn-repeat').title = `Repeat: ${p.repeat}`;
+    const liked = !!(t && state.liked.get(t.uri));
+    $('player-btn-like').classList.toggle('liked', liked);
+
+    const dev = $('topbar-device-name');
+    if (dev) dev.textContent = p.activeDeviceId && p.activeDeviceId === p.deviceId ? 'Spotifast Web' : p.activeDeviceId ? 'Other device' : 'Select device';
   }
 
-  playPreviousTrack() {
-    if (state.queue.history.length > 0) {
-      const prev = state.queue.history.pop();
-      if (state.playback.currentTrack) {
-        state.queue.next.unshift(state.playback.currentTrack);
-      }
-      audio.playTrack(prev);
-      winamp.renderPlaylist();
-    } else {
-      audio.seek(0);
-    }
+  updateProgress() {
+    if (this.dragging) return;
+    const { positionMs, durationMs } = state.playback;
+    $('player-time-current').textContent = formatDuration(positionMs);
+    $('player-time-total').textContent = formatDuration(durationMs);
+    const pct = durationMs ? Math.min(100, (positionMs / durationMs) * 100) : 0;
+    const scrub = $('player-scrubber');
+    scrub.value = pct;
+    scrub.style.setProperty('--seek-before-width', `${pct}%`);
   }
 
-  updatePlayerBar() {
-    const track = state.playback.currentTrack;
-    if (!track) return;
-
-    // Artwork
-    const coverEl = document.getElementById('player-cover-img');
-    if (coverEl) {
-      coverEl.src = track.album?.images?.[0]?.url || 'assets/skin/main.png';
-    }
-
-    // Title & Artist
-    const titleEl = document.getElementById('player-track-name');
-    if (titleEl) titleEl.textContent = track.name;
-
-    const artistEl = document.getElementById('player-track-artist');
-    if (artistEl) artistEl.textContent = track.artists?.map(a => a.name).join(', ') || '';
-
-    // Play/Pause icon
-    const playBtn = document.getElementById('player-btn-play');
-    if (playBtn) {
-      playBtn.innerHTML = state.playback.isPlaying
-        ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`
-        : `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
-    }
-
-    // Timestamps
-    const curTimeEl = document.getElementById('player-time-current');
-    const totTimeEl = document.getElementById('player-time-total');
-    if (curTimeEl) curTimeEl.textContent = views.formatDuration(state.playback.positionMs);
-    if (totTimeEl) totTimeEl.textContent = views.formatDuration(state.playback.durationMs || 180000);
-
-    // Scrubber
-    const scrubber = document.getElementById('player-scrubber');
-    if (scrubber && state.playback.durationMs > 0) {
-      const pct = (state.playback.positionMs / state.playback.durationMs) * 100;
-      scrubber.value = pct;
-      scrubber.style.setProperty('--seek-before-width', `${pct}%`);
-    }
-  }
-
-  bindGlobalEvents() {
+  // ---------- Events ----------
+  bindEvents() {
     events.on('navigation:changed', (page) => {
       views.render(page);
-      // Update active nav styling
-      document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
-      if (page.type === 'home') document.getElementById('nav-home')?.classList.add('active');
-      if (page.type === 'search') document.getElementById('nav-search')?.classList.add('active');
-      if (page.type === 'liked') document.getElementById('nav-liked')?.classList.add('active');
-      if (page.type === 'playlist') {
-        document.querySelector(`.playlist-item[data-playlist-id="${page.id}"]`)?.classList.add('active');
+      this.markActiveNav(page);
+    });
+    events.on('playback:state', () => this.updateMeta());
+    events.on('playback:track', () => this.updateMeta());
+    events.on('playback:progress', () => this.updateProgress());
+    events.on('playback:volume', ({ volume, isMuted }) => {
+      $('player-vol-slider').value = isMuted ? 0 : volume;
+    });
+    events.on('queue:changed', () => winamp.renderPlaylist());
+    events.on('winamp:scale', (s) => winamp.applyScale(s));
+    events.on('auth:changed', () => {
+      if (state.auth.status === 'disconnected') {
+        audio.stop();
+        this.booted = false;
+        spotify.player?.disconnect();
+        spotify.player = null;
+        document.getElementById('spotify-player-sdk')?.remove();
+        this.showGate(null);
       }
     });
+    events.on('toast', ({ message, kind, ms }) => this.toast(message, kind, ms));
 
-    events.on('playback:state', () => {
-      this.updatePlayerBar();
-    });
-
-    events.on('playback:progress', () => {
-      this.updatePlayerBar();
-    });
-
-    events.on('playback:ended', () => {
-      this.playNextTrack();
-    });
-
-    events.on('auth:changed', async () => {
-      const user = state.auth.user;
-      const avatarImg = document.querySelector('#topbar-avatar img');
-      if (avatarImg && user?.avatarUrl) {
-        avatarImg.src = user.avatarUrl;
-      }
-      const playlists = await spotify.getPlaylists();
-      state.library.playlists = playlists;
-      this.renderSidebar();
-      views.render(state.currentPage);
-    });
-
-    events.on('winamp:scale', (scale) => {
-      winamp.applyScale(scale);
-    });
-
-    events.on('playback:prev', () => this.playPreviousTrack());
-    events.on('playback:next', () => this.playNextTrack());
+    events.on('playback:prev', () => audio.previous());
+    events.on('playback:next', () => audio.next());
     events.on('playback:play', () => audio.resume());
     events.on('playback:pause', () => audio.pause());
-    events.on('playback:stop', () => {
-      audio.pause();
+    events.on('playback:stop', async () => {
+      await audio.pause();
       audio.seek(0);
     });
   }
 
-  bindKeyboardShortcuts() {
+  toast(message, kind = 'info', ms = 5000) {
+    const box = $('toasts');
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = message;
+    el.addEventListener('click', () => el.remove());
+    box.appendChild(el);
+    setTimeout(() => el.remove(), ms);
+  }
+
+  // ---------- Keyboard ----------
+  bindKeyboard() {
     window.addEventListener('keydown', (e) => {
-      // Don't intercept if user is typing in an input
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
-        if (e.key === 'Escape') {
-          document.activeElement.blur();
-        }
+      const tag = document.activeElement?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) {
+        if (e.key === 'Escape') document.activeElement.blur();
         return;
       }
+      const mod = e.ctrlKey || e.metaKey;
 
-      // Space: Play / Pause
+      if (state.ui.milkdropOpen && e.code === 'Space') {
+        e.preventDefault();
+        milkdrop.nextPreset();
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
-        if (state.playback.isPlaying) audio.pause();
-        else audio.resume();
-        return;
-      }
-
-      // Ctrl+Right / Cmd+Right: Next
-      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowRight') {
+        audio.toggle();
+      } else if (mod && e.key === 'ArrowRight') {
         e.preventDefault();
-        this.playNextTrack();
-        return;
-      }
-
-      // Ctrl+Left / Cmd+Left: Prev
-      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowLeft') {
+        audio.next();
+      } else if (mod && e.key === 'ArrowLeft') {
         e.preventDefault();
-        this.playPreviousTrack();
-        return;
-      }
-
-      // Ctrl+Up / Ctrl+Down: Volume
-      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowUp') {
+        audio.previous();
+      } else if (mod && e.key === 'ArrowUp') {
         e.preventDefault();
-        audio.setVolume(Math.min(1.0, state.playback.volume + 0.05));
-        return;
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowDown') {
+        audio.setVolume(state.playback.volume + 0.05);
+      } else if (mod && e.key === 'ArrowDown') {
         e.preventDefault();
-        audio.setVolume(Math.max(0.0, state.playback.volume - 0.05));
-        return;
-      }
-
-      // Ctrl+M or Cmd+Shift+M: Winamp Mini Player
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'm' || e.key === 'M')) {
+        audio.setVolume(state.playback.volume - 0.05);
+      } else if (mod && e.key.toLowerCase() === 'm') {
         e.preventDefault();
         winamp.toggle();
-        return;
-      }
-
-      // V: Toggle MilkDrop Visualizer
-      if (e.key === 'v' || e.key === 'V') {
+      } else if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        $('topbar-search-input').focus();
+      } else if (!mod && e.key === '/') {
+        e.preventDefault();
+        $('topbar-search-input').focus();
+      } else if (!mod && e.key.toLowerCase() === 'v') {
         milkdrop.toggle();
-        return;
-      }
-
-      // L: Toggle Lyrics
-      if (e.key === 'l' || e.key === 'L') {
-        e.preventDefault();
-        if (state.currentPage.type === 'lyrics') navigateBack();
-        else navigateTo('lyrics');
-        return;
-      }
-
-      // Q: Toggle Queue
-      if (e.key === 'q' || e.key === 'Q') {
-        e.preventDefault();
-        if (state.currentPage.type === 'queue') navigateBack();
-        else navigateTo('queue');
-        return;
-      }
-
-      // / or Ctrl+K: Focus Search
-      if (e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key === 'k')) {
-        e.preventDefault();
-        document.getElementById('topbar-search-input')?.focus();
-        navigateTo('search');
-        return;
-      }
-
-      // Escape: Close MilkDrop or Winamp
-      if (e.key === 'Escape') {
-        if (state.ui.milkdropOpen) {
-          milkdrop.close();
-        } else if (state.ui.miniPlayerOpen) {
-          winamp.close();
-        }
+      } else if (!mod && e.key.toLowerCase() === 'l') {
+        state.currentPage.type === 'lyrics' ? navigateBack() : navigateTo('lyrics');
+      } else if (!mod && e.key.toLowerCase() === 'q') {
+        state.currentPage.type === 'queue' ? navigateBack() : navigateTo('queue');
+      } else if (e.key === 'Escape') {
+        if (state.ui.milkdropOpen) milkdrop.close();
+        else if (state.ui.miniPlayerOpen) winamp.close();
       }
     });
   }

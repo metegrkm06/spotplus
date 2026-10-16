@@ -1,20 +1,9 @@
 // Spotifast Web - Winamp 2 Mini Player Controller
 // Faithfully matches Spotifast's upstream src/winamp.rs & src/ui/winamp/
 
-import { state, events, saveSettings } from './state.js';
-import { audio, EQ_FREQUENCIES } from './audio-engine.js';
+import { state, events, saveSettings, toast } from './state.js';
+import { audio } from './audio-engine.js';
 import { visualizer } from './visualizer.js';
-
-export const WINAMP_PRESETS = {
-  'Flat': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  'Rock': [4.5, 3.0, -1.5, -2.5, -0.5, 2.0, 4.0, 5.0, 5.0, 5.5],
-  'Pop': [-1.5, 1.0, 3.5, 4.5, 3.0, -0.5, -1.5, -1.5, 1.0, 2.0],
-  'Bass Boost': [7.0, 6.0, 5.0, 2.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0],
-  'Club': [0.0, 0.0, 2.0, 3.5, 3.5, 3.5, 2.0, 0.0, 0.0, 0.0],
-  'Techno': [4.5, 3.5, 0.0, -3.0, -2.5, 0.0, 4.5, 5.0, 4.5, 0.0],
-  'Classical': [4.5, 3.5, 3.0, 2.5, -1.5, -1.5, 0.0, 2.5, 3.5, 3.5],
-  'Vocal Boost': [-1.5, -3.0, -3.0, 1.5, 4.5, 4.5, 3.0, 1.5, 0.0, -1.5]
-};
 
 export class WinampPlayer {
   constructor() {
@@ -39,6 +28,7 @@ export class WinampPlayer {
     this.eqWindow = container.querySelector('#winamp-eq');
     this.playlistWindow = container.querySelector('#winamp-playlist');
 
+    this.eqWindow?.classList.add('hidden');
     this._setupMarquee();
     this._bindControls();
     this._setupDragAndSnap();
@@ -82,7 +72,7 @@ export class WinampPlayer {
     saveSettings();
     if (this.container) {
       this.container.style.transform = `scale(${scale})`;
-      this.container.style.transformOrigin = 'top left';
+      this.container.style.transformOrigin = 'top right';
     }
   }
 
@@ -127,21 +117,22 @@ export class WinampPlayer {
     c.querySelector('#winamp-main-close')?.addEventListener('click', () => this.close());
     c.querySelector('#winamp-main-shade')?.addEventListener('click', () => this.toggleMainShade());
 
-    // Toggles
+    // Toggles (real Spotify shuffle / repeat)
     const btnShuffle = c.querySelector('#winamp-btn-shuffle');
-    btnShuffle?.addEventListener('click', () => {
-      state.playback.shuffle = !state.playback.shuffle;
-      btnShuffle.classList.toggle('active', state.playback.shuffle);
-    });
-
+    btnShuffle?.addEventListener('click', () => audio.toggleShuffle());
     const btnRepeat = c.querySelector('#winamp-btn-repeat');
-    btnRepeat?.addEventListener('click', () => {
-      state.playback.repeat = state.playback.repeat === 'off' ? 'context' : 'off';
-      btnRepeat.classList.toggle('active', state.playback.repeat !== 'off');
+    btnRepeat?.addEventListener('click', () => audio.cycleRepeat());
+    events.on('playback:state', () => {
+      btnShuffle?.classList.toggle('active', state.playback.shuffle);
+      btnRepeat?.classList.toggle('active', state.playback.repeat !== 'off');
     });
 
+    // The equalizer cannot touch Spotify's DRM-protected stream, so it stays closed.
     const btnEq = c.querySelector('#winamp-btn-eq');
-    btnEq?.addEventListener('click', () => this.toggleEqualizer());
+    btnEq?.classList.remove('active');
+    btnEq?.addEventListener('click', () =>
+      toast('The equalizer is unavailable: Spotify streams are DRM-protected in browsers.', 'info', 4500)
+    );
 
     const btnPl = c.querySelector('#winamp-btn-pl');
     btnPl?.addEventListener('click', () => this.togglePlaylist());
@@ -158,85 +149,18 @@ export class WinampPlayer {
       seekTrack.addEventListener('click', (e) => {
         const rect = seekTrack.getBoundingClientRect();
         const percent = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        const seekMs = percent * (state.playback.durationMs || 180000);
-        audio.seek(seekMs);
+        audio.seek(percent * (state.playback.durationMs || 0));
       });
     }
 
     // Volume Slider
     const volSlider = c.querySelector('#winamp-vol-slider');
-    if (volSlider) {
-      volSlider.addEventListener('input', (e) => {
-        audio.setVolume(parseFloat(e.target.value));
-      });
-    }
-
-    // Equalizer Controls
-    this._bindEqualizerControls();
-  }
-
-  _bindEqualizerControls() {
-    const eq = this.eqWindow;
-    if (!eq) return;
-
-    eq.querySelector('#winamp-eq-close')?.addEventListener('click', () => this.toggleEqualizer(false));
-
-    // EQ On / Off
-    const btnOn = eq.querySelector('#winamp-eq-on');
-    btnOn?.addEventListener('click', () => {
-      const newState = !state.settings.eqEnabled;
-      btnOn.classList.toggle('active', newState);
-      audio.setEqualizerEnabled(newState);
-      saveSettings();
-    });
-
-    // EQ Presets
-    const presetsSelect = eq.querySelector('#winamp-eq-presets');
-    if (presetsSelect) {
-      presetsSelect.addEventListener('change', (e) => {
-        const preset = WINAMP_PRESETS[e.target.value];
-        if (preset) {
-          preset.forEach((val, i) => {
-            audio.setBandGain(i, val);
-            const slider = eq.querySelector(`#winamp-eq-band-${i}`);
-            if (slider) slider.value = val;
-          });
-          saveSettings();
-        }
-      });
-    }
-
-    // Preamp
-    const preampSlider = eq.querySelector('#winamp-eq-preamp');
-    preampSlider?.addEventListener('input', (e) => {
-      audio.setPreamp(parseFloat(e.target.value));
-      saveSettings();
-    });
-
-    // 10 EQ Bands
-    for (let i = 0; i < 10; i++) {
-      const slider = eq.querySelector(`#winamp-eq-band-${i}`);
-      if (slider) {
-        slider.value = state.settings.eqBands[i] || 0;
-        slider.addEventListener('input', (e) => {
-          audio.setBandGain(i, parseFloat(e.target.value));
-          saveSettings();
-        });
-      }
-    }
+    volSlider?.addEventListener('input', (e) => audio.setVolume(parseFloat(e.target.value)));
   }
 
   toggleMainShade() {
     const isShaded = this.mainWindow.classList.toggle('shaded');
     state.settings.winampShaded = isShaded;
-    saveSettings();
-  }
-
-  toggleEqualizer(force = null) {
-    const shouldOpen = force !== null ? force : !state.settings.eqOpen;
-    state.settings.eqOpen = shouldOpen;
-    this.eqWindow.classList.toggle('hidden', !shouldOpen);
-    this.container.querySelector('#winamp-btn-eq')?.classList.toggle('active', shouldOpen);
     saveSettings();
   }
 
@@ -303,30 +227,32 @@ export class WinampPlayer {
   }
 
   renderPlaylist() {
-    const listEl = this.container.querySelector('#winamp-playlist-items');
+    const listEl = this.container?.querySelector('#winamp-playlist-items');
     if (!listEl) return;
 
     listEl.innerHTML = '';
-    const tracks = state.queue.next.length > 0 ? state.queue.next : (state.library.playlists[0]?.tracks?.items || []);
+    const current = state.queue.current || state.playback.currentTrack;
+    const tracks = [...(current ? [current] : []), ...state.queue.next];
+    const countEl = this.container.querySelector('#winamp-pl-count');
+    if (countEl) countEl.textContent = `${tracks.length} tracks`;
 
     tracks.forEach((track, idx) => {
       const row = document.createElement('div');
       row.className = 'winamp-pl-row';
-      if (state.playback.currentTrack?.id === track.id) {
-        row.classList.add('current');
-      }
+      if (idx === 0 && current) row.classList.add('current');
 
-      const durStr = this._formatTime(track.duration_ms || 180000);
-      row.innerHTML = `
-        <span class="pl-num">${idx + 1}.</span>
-        <span class="pl-title">${track.artists[0]?.name || ''} - ${track.name}</span>
-        <span class="pl-time">${durStr}</span>
-      `;
+      const num = document.createElement('span');
+      num.className = 'pl-num';
+      num.textContent = `${idx + 1}.`;
+      const title = document.createElement('span');
+      title.className = 'pl-title';
+      title.textContent = `${track.artists?.[0]?.name || ''} - ${track.name}`;
+      const time = document.createElement('span');
+      time.className = 'pl-time';
+      time.textContent = this._formatTime(track.duration_ms || 0);
+      row.append(num, title, time);
 
-      row.addEventListener('dblclick', () => {
-        audio.playTrack(track);
-      });
-
+      row.addEventListener('dblclick', () => audio.playTrack(track));
       listEl.appendChild(row);
     });
   }

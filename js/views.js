@@ -1,856 +1,685 @@
-// Spotifast Web - View Renderers
-// Implements Home, Search, Library, Playlist, Album, Artist, Queue, Lyrics, Settings
+// Spotifast Web - Views: every page is rendered from the signed-in account's real Spotify data.
 
-import { state, events, navigateTo, saveSettings } from './state.js';
-import { spotify } from './spotify-api.js';
+import { state, events, navigateTo, saveSettings, toast } from './state.js';
+import { spotify, uriId, uriType, DEFAULT_CLIENT_ID } from './spotify-api.js';
 import { audio } from './audio-engine.js';
-import { DEMO_LYRICS } from './demo-data.js';
+
+const PLACEHOLDER =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><rect width='300' height='300' fill='%231d2127'/><text x='150' y='168' font-size='90' text-anchor='middle' fill='%236e7784'>♪</text></svg>";
+
+export const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function pickImage(images, min = 300) {
+  if (!images?.length) return PLACEHOLDER;
+  const sorted = [...images].sort((a, b) => (a.width || 0) - (b.width || 0));
+  return (sorted.find((i) => (i.width || 0) >= min) || sorted[sorted.length - 1]).url;
+}
+
+export function formatDuration(ms) {
+  const sec = Math.max(0, Math.floor((ms || 0) / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+const stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, '');
+const PLAY_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const HEART_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>';
+const QUEUE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="11" y2="18"/><line x1="18" y1="14" x2="18" y2="22"/><line x1="14" y1="18" x2="22" y2="18"/></svg>';
+
+const loading = () => '<div class="loading"><div class="spinner"></div></div>';
+
+function card({ image, title, sub = '', nav, playContext, playUri, round = false }) {
+  return `
+    <div class="media-card" ${nav ? `data-nav="${esc(nav)}"` : ''}>
+      <div class="card-cover-wrap ${round ? 'round' : ''}">
+        <img src="${esc(image)}" alt="" class="card-cover-img" loading="lazy" />
+        ${
+          playContext || playUri
+            ? `<button class="play-btn-circle" ${playContext ? `data-play-context="${esc(playContext)}"` : `data-play-uri="${esc(playUri)}"`} title="Play">${PLAY_SVG}</button>`
+            : ''
+        }
+      </div>
+      <h3 class="card-title">${esc(title)}</h3>
+      <p class="card-desc">${esc(sub)}</p>
+    </div>`;
+}
+
+const playlistCard = (p) =>
+  card({
+    image: pickImage(p.images),
+    title: p.name,
+    sub: stripHtml(p.description) || `By ${p.owner?.display_name || 'Spotify'}`,
+    nav: `playlist:${p.id}`,
+    playContext: p.uri,
+  });
+const albumCard = (a) =>
+  card({
+    image: pickImage(a.images),
+    title: a.name,
+    sub: `${(a.release_date || '').slice(0, 4)} • ${a.artists?.map((x) => x.name).join(', ') || a.album_type || ''}`,
+    nav: `album:${a.id}`,
+    playContext: a.uri,
+  });
+const artistCard = (a) =>
+  card({ image: pickImage(a.images), title: a.name, sub: 'Artist', nav: `artist:${a.id}`, playContext: a.uri, round: true });
+const showCard = (s) =>
+  card({ image: pickImage(s.images), title: s.name, sub: s.publisher || 'Podcast', nav: `show:${s.id}`, playContext: s.uri });
+const trackCard = (t) =>
+  card({
+    image: pickImage(t.album?.images),
+    title: t.name,
+    sub: t.artists?.map((a) => a.name).join(', '),
+    nav: t.album?.id ? `album:${t.album.id}` : null,
+    playUri: t.uri,
+  });
+
+const grid = (items) => `<div class="shelf-cards-row">${items.join('')}</div>`;
+const section = (title, body, sub = '') =>
+  `<section class="shelf-section"><div class="shelf-header"><h2 class="shelf-title">${esc(title)}</h2>${sub ? `<span class="shelf-subtitle">${esc(sub)}</span>` : ''}</div>${body}</section>`;
+
+function errorPanel(e) {
+  const status = e?.status;
+  let hint = '';
+  if (status === 403) {
+    hint = `Spotify rejected this request. The built-in Client ID belongs to a Spotify "development mode" app that only allowlisted accounts can use. Create your own free app (see <b>Settings → Spotify app</b>) and sign in with it.`;
+  } else if (status === 401) {
+    hint = 'Your session expired. Sign out in Settings and sign in again.';
+  } else if (status === 429) {
+    hint = 'Spotify is rate limiting requests. Wait a few seconds and retry.';
+  }
+  return `
+    <div class="view-content"><div class="error-panel">
+      <h2>Couldn't load this page</h2>
+      <p class="error-msg">${esc(e?.message || String(e))}${status ? ` (HTTP ${status})` : ''}</p>
+      ${hint ? `<p class="error-hint">${hint}</p>` : ''}
+      <div class="error-actions">
+        <button class="settings-btn btn-primary" data-retry>Retry</button>
+        <button class="settings-btn" data-nav="settings:">Open settings</button>
+      </div>
+    </div></div>`;
+}
 
 export class ViewManager {
   constructor() {
     this.container = null;
+    this.renderId = 0;
+    this.tables = [];
+    this.lyrics = null;
+    this.lyricsIdx = -1;
+    this.lyricsCache = new Map();
   }
 
   attach(container) {
     this.container = container;
+    container.addEventListener('click', (e) => this._onClick(e));
+    container.addEventListener('dblclick', (e) => this._onDblClick(e));
+
+    events.on('playback:progress', ({ positionMs }) => this._syncLyrics(positionMs));
+    events.on('playback:track', () => {
+      if (state.currentPage.type === 'lyrics') this.render(state.currentPage);
+      this._markPlaying();
+    });
+    events.on('playback:state', () => this._markPlaying());
+    events.on('queue:changed', () => {
+      if (state.currentPage.type === 'queue') this.render(state.currentPage);
+    });
+    events.on('liked:changed', () => this._refreshHearts());
   }
 
-  render(page) {
+  // ---------- routing ----------
+  async render(page) {
     if (!this.container) return;
-    this.container.innerHTML = '';
-
-    switch (page.type) {
-      case 'home':
-        this.renderHome();
-        break;
-      case 'search':
-        this.renderSearch();
-        break;
-      case 'playlist':
-        this.renderPlaylist(page.id);
-        break;
-      case 'album':
-        this.renderAlbum(page.id);
-        break;
-      case 'artist':
-        this.renderArtist(page.id);
-        break;
-      case 'liked':
-        this.renderLiked();
-        break;
-      case 'queue':
-        this.renderQueue();
-        break;
-      case 'lyrics':
-        this.renderLyrics();
-        break;
-      case 'settings':
-        this.renderSettings();
-        break;
-      default:
-        this.renderHome();
-    }
-
-    // Scroll main viewport to top on page change
+    const id = ++this.renderId;
+    this.tables = [];
+    this.lyrics = null;
+    this.container.innerHTML = `<div class="view-content">${loading()}</div>`;
     this.container.scrollTop = 0;
+    try {
+      const html = await this._build(page);
+      if (id !== this.renderId) return;
+      this.container.innerHTML = html.html;
+      html.after?.();
+      this._markPlaying();
+      this._refreshHearts();
+    } catch (e) {
+      if (id !== this.renderId) return;
+      console.error(e);
+      this.container.innerHTML = errorPanel(e);
+    }
   }
 
-  getGreeting() {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
+  async _build(page) {
+    switch (page.type) {
+      case 'home': return this.home();
+      case 'search': return this.search();
+      case 'playlist': return this.playlist(page.id);
+      case 'album': return this.album(page.id);
+      case 'artist': return this.artist(page.id);
+      case 'show': return this.show(page.id);
+      case 'liked': return this.liked();
+      case 'albums': return this.savedAlbums();
+      case 'artists': return this.followedArtists();
+      case 'podcasts': return this.savedShows();
+      case 'queue': return this.queue();
+      case 'lyrics': return this.lyricsView();
+      case 'settings': return this.settings();
+      default: return this.home();
+    }
   }
 
-  formatDuration(ms) {
-    const sec = Math.floor(ms / 1000);
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  // ---------- delegated events ----------
+  _onClick(e) {
+    const t = e.target;
+    if (t.closest('[data-retry]')) return this.render(state.currentPage);
+
+    const playCtx = t.closest('[data-play-context]');
+    if (playCtx) {
+      e.stopPropagation();
+      audio.playContext(playCtx.dataset.playContext).catch(() => {});
+      return;
+    }
+    const playUri = t.closest('[data-play-uri]');
+    if (playUri) {
+      e.stopPropagation();
+      audio.playUris([playUri.dataset.playUri]).catch(() => {});
+      return;
+    }
+
+    const rowPlay = t.closest('.row-play');
+    if (rowPlay) return this._playRow(rowPlay.closest('.track-row'));
+    const like = t.closest('.row-like');
+    if (like) {
+      e.stopPropagation();
+      const { track } = this._rowTrack(like.closest('.track-row'));
+      return audio.toggleLike(track);
+    }
+    const q = t.closest('.row-queue');
+    if (q) {
+      e.stopPropagation();
+      const { track } = this._rowTrack(q.closest('.track-row'));
+      spotify
+        .addToQueue(track.uri)
+        .then(() => {
+          toast(`Added "${track.name}" to the queue`, 'info', 2500);
+          audio.refreshQueue();
+        })
+        .catch((err) => toast(`Could not add to queue: ${err.message}`, 'error'));
+      return;
+    }
+
+    const nav = t.closest('[data-nav]');
+    if (nav) {
+      const raw = nav.dataset.nav;
+      const i = raw.indexOf(':');
+      navigateTo(raw.slice(0, i), raw.slice(i + 1) || null);
+    }
   }
 
-  async renderHome() {
-    const playlists = await spotify.getPlaylists();
-    const tracks = await spotify.getLikedSongs();
+  _onDblClick(e) {
+    const row = e.target.closest('.track-row');
+    if (row && !e.target.closest('[data-nav]')) this._playRow(row);
+  }
 
-    const homeHtml = `
-      <div class="view-content view-home">
-        <h1 class="view-heading">${this.getGreeting()}</h1>
+  _rowTrack(row) {
+    const table = this.tables[+row.closest('table').dataset.table];
+    return { table, track: table.tracks[+row.dataset.i], index: +row.dataset.i };
+  }
 
-        <!-- Quick Picks Grid -->
-        <div class="quick-picks-grid">
-          ${playlists.slice(0, 6).map(pl => `
-            <div class="quick-pick-card" data-playlist-id="${pl.id}">
-              <img src="${pl.images?.[0]?.url || 'assets/skin/main.png'}" alt="${pl.name}" class="quick-pick-img" />
-              <span class="quick-pick-title">${pl.name}</span>
-              <button class="play-btn-circle" data-play-playlist="${pl.id}" title="Play">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-              </button>
+  _playRow(row) {
+    const { table, track, index } = this._rowTrack(row);
+    if (table.contextUri) audio.playContext(table.contextUri, track.uri).catch(() => {});
+    else audio.playUris(table.tracks.map((t) => t.uri), index).catch(() => {});
+  }
+
+  _markPlaying() {
+    const uri = state.playback.currentTrack?.uri;
+    this.container?.querySelectorAll('.track-row').forEach((row) => {
+      const table = this.tables[+row.closest('table')?.dataset.table];
+      const t = table?.tracks[+row.dataset.i];
+      row.classList.toggle('playing', !!uri && t?.uri === uri);
+    });
+  }
+
+  async _refreshHearts() {
+    if (!this.container) return;
+    const rows = [...this.container.querySelectorAll('.track-row')];
+    const need = new Set();
+    for (const row of rows) {
+      const t = this.tables[+row.closest('table').dataset.table]?.tracks[+row.dataset.i];
+      if (t && uriType(t.uri) === 'track' && !state.liked.has(t.uri)) need.add(t.uri);
+    }
+    if (need.size) {
+      const result = await spotify.checkSaved([...need]);
+      for (const [u, v] of Object.entries(result)) state.liked.set(u, v);
+    }
+    for (const row of rows) {
+      const t = this.tables[+row.closest('table').dataset.table]?.tracks[+row.dataset.i];
+      row.querySelector('.row-like')?.classList.toggle('liked', !!(t && state.liked.get(t.uri)));
+    }
+  }
+
+  // ---------- shared builders ----------
+  trackTable(tracks, { contextUri = null, album = true, art = true, date = false, description = false } = {}) {
+    const n = this.tables.push({ tracks, contextUri }) - 1;
+    const rows = tracks
+      .map((t, i) => {
+        const artists = (t.artists || [])
+          .map((a) => (a.id ? `<a data-nav="artist:${esc(a.id)}">${esc(a.name)}</a>` : esc(a.name)))
+          .join(', ');
+        const isTrack = uriType(t.uri) === 'track';
+        return `
+        <tr class="track-row" data-i="${i}">
+          <td class="col-num"><span class="num">${i + 1}</span><button class="row-play" title="Play">${PLAY_SVG}</button></td>
+          <td class="col-title">
+            ${art ? `<img src="${esc(pickImage(t.album?.images, 64))}" class="track-thumb" loading="lazy" />` : ''}
+            <div class="track-names">
+              <span class="track-name">${esc(t.name)}${t.explicit ? ' <span class="explicit">E</span>' : ''}</span>
+              <span class="track-artist">${description ? esc(stripHtml(t.description).slice(0, 140)) : artists}</span>
             </div>
-          `).join('')}
-        </div>
-
-        <!-- Shelf: Made For You -->
-        <section class="shelf-section">
-          <div class="shelf-header">
-            <h2 class="shelf-title">Made For Carmine</h2>
-            <span class="shelf-subtitle">Curated with Spotifast speed</span>
-          </div>
-          <div class="shelf-cards-row">
-            ${playlists.map(pl => `
-              <div class="media-card" data-playlist-id="${pl.id}">
-                <div class="card-cover-wrap">
-                  <img src="${pl.images?.[0]?.url || ''}" alt="${pl.name}" class="card-cover-img" loading="lazy" />
-                  <button class="play-btn-circle" data-play-playlist="${pl.id}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                  </button>
-                </div>
-                <h3 class="card-title">${pl.name}</h3>
-                <p class="card-desc">${pl.description || `By ${pl.owner?.display_name || 'Spotify'}`}</p>
-              </div>
-            `).join('')}
-          </div>
-        </section>
-
-        <!-- Shelf: Jump Back In (Top Tracks) -->
-        <section class="shelf-section">
-          <div class="shelf-header">
-            <h2 class="shelf-title">Jump Back In</h2>
-            <span class="shelf-subtitle">Your top recent rotations</span>
-          </div>
-          <div class="shelf-cards-row">
-            ${tracks.slice(0, 8).map(trk => `
-              <div class="media-card" data-track-id="${trk.id}">
-                <div class="card-cover-wrap">
-                  <img src="${trk.album?.images?.[0]?.url || ''}" alt="${trk.name}" class="card-cover-img" loading="lazy" />
-                  <button class="play-btn-circle" data-play-track="${trk.id}">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                  </button>
-                </div>
-                <h3 class="card-title">${trk.name}</h3>
-                <p class="card-desc">${trk.artists?.map(a => a.name).join(', ')}</p>
-              </div>
-            `).join('')}
-          </div>
-        </section>
-      </div>
-    `;
-
-    this.container.innerHTML = homeHtml;
-    this._bindHomeClicks();
+          </td>
+          ${album ? `<td class="col-album">${t.album?.id ? `<a data-nav="album:${esc(t.album.id)}">${esc(t.album.name)}</a>` : esc(t.album?.name || '')}</td>` : ''}
+          ${date ? `<td class="col-date">${t.added_at || t.release_date ? esc(new Date(t.added_at || t.release_date).toLocaleDateString()) : ''}</td>` : ''}
+          <td class="col-actions">
+            ${isTrack ? `<button class="row-like" title="Save to Liked Songs">${HEART_SVG}</button>` : ''}
+            <button class="row-queue" title="Add to queue">${QUEUE_SVG}</button>
+          </td>
+          <td class="col-dur">${formatDuration(t.duration_ms)}</td>
+        </tr>`;
+      })
+      .join('');
+    return `
+      <div class="track-table-container"><table class="track-table" data-table="${n}">
+        <thead><tr><th style="width:56px;text-align:center">#</th><th>Title</th>${album ? '<th>Album</th>' : ''}${date ? '<th style="width:130px">Date</th>' : ''}<th style="width:80px"></th><th style="width:70px;text-align:right">Time</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`;
   }
 
-  _bindHomeClicks() {
-    this.container.querySelectorAll('[data-playlist-id]').forEach(el => {
-      el.addEventListener('click', (e) => {
-        if (e.target.closest('.play-btn-circle')) return;
-        navigateTo('playlist', el.dataset.playlistId);
-      });
-    });
-
-    this.container.querySelectorAll('[data-play-playlist]').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const pl = await spotify.getPlaylist(btn.dataset.playPlaylist);
-        if (pl?.tracks?.items?.[0]) {
-          state.queue.next = pl.tracks.items;
-          audio.playTrack(pl.tracks.items[0]);
-        }
-      });
-    });
-
-    this.container.querySelectorAll('[data-play-track]').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const trkId = btn.dataset.playTrack;
-        const tracks = await spotify.getLikedSongs();
-        const trk = tracks.find(t => t.id === trkId);
-        if (trk) {
-          audio.playTrack(trk);
-        }
-      });
-    });
-  }
-
-  async renderPlaylist(id) {
-    const pl = await spotify.getPlaylist(id);
-    if (!pl) return;
-
-    const tracks = pl.tracks?.items || [];
-    const totalMs = tracks.reduce((acc, t) => acc + (t.duration_ms || 180000), 0);
-    const totalMins = Math.round(totalMs / 60000);
-
-    const html = `
-      <div class="view-content view-playlist">
-        <!-- Hero Header -->
-        <div class="hero-header">
-          <img src="${pl.images?.[0]?.url || 'assets/skin/main.png'}" alt="${pl.name}" class="hero-cover-img" />
-          <div class="hero-info">
-            <span class="hero-type">PLAYLIST</span>
-            <h1 class="hero-title">${pl.name}</h1>
-            <p class="hero-desc">${pl.description || ''}</p>
-            <div class="hero-meta">
-              <span class="meta-owner"><strong>${pl.owner?.display_name || 'Spotify'}</strong></span>
-              <span class="meta-dot">•</span>
-              <span>${tracks.length} songs, about ${totalMins} min</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Action Bar -->
-        <div class="view-action-bar">
-          <button class="play-btn-circle-lg" id="btn-playlist-play" title="Play">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <button class="action-btn-icon" title="Save to Your Library">
-            <img src="assets/icons/heart.svg" width="22" height="22" alt="Like" />
-          </button>
-        </div>
-
-        <!-- Track Table -->
-        <div class="track-table-container">
-          <table class="track-table">
-            <thead>
-              <tr>
-                <th style="width: 40px; text-align: center;">#</th>
-                <th>Title</th>
-                <th>Album</th>
-                <th style="width: 140px;">Date added</th>
-                <th style="width: 70px; text-align: right;"><img src="assets/icons/audio-lines.svg" width="16" height="16" alt="Duration" /></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tracks.map((t, idx) => `
-                <tr class="track-row" data-track-index="${idx}">
-                  <td class="col-num">${idx + 1}</td>
-                  <td class="col-title">
-                    <img src="${t.album?.images?.[2]?.url || t.album?.images?.[0]?.url || ''}" class="track-thumb" />
-                    <div class="track-names">
-                      <span class="track-name">${t.name}</span>
-                      <span class="track-artist">${t.artists?.map(a => a.name).join(', ')}</span>
-                    </div>
-                  </td>
-                  <td class="col-album">${t.album?.name || ''}</td>
-                  <td class="col-date">${t.added_at ? new Date(t.added_at).toLocaleDateString() : 'Recently'}</td>
-                  <td class="col-dur">${this.formatDuration(t.duration_ms || 180000)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
+  hero({ type, title, image, desc = '', meta = '', round = false, playContext = null }) {
+    return `
+      <div class="hero-header">
+        <img src="${esc(image)}" alt="" class="hero-cover-img ${round ? 'round' : ''}" />
+        <div class="hero-info">
+          <span class="hero-type">${esc(type)}</span>
+          <h1 class="hero-title">${esc(title)}</h1>
+          ${desc ? `<p class="hero-desc">${esc(desc)}</p>` : ''}
+          <div class="hero-meta">${meta}</div>
         </div>
       </div>
-    `;
-
-    this.container.innerHTML = html;
-
-    this.container.querySelector('#btn-playlist-play')?.addEventListener('click', () => {
-      if (tracks[0]) {
-        state.queue.next = tracks;
-        audio.playTrack(tracks[0]);
-      }
-    });
-
-    this.container.querySelectorAll('.track-row').forEach(row => {
-      row.addEventListener('dblclick', () => {
-        const idx = parseInt(row.dataset.trackIndex);
-        if (tracks[idx]) {
-          state.queue.next = tracks.slice(idx);
-          audio.playTrack(tracks[idx]);
-        }
-      });
-    });
+      ${playContext ? `<div class="view-action-bar"><button class="play-btn-circle-lg" data-play-context="${esc(playContext)}" title="Play">${PLAY_SVG.replace('width="20" height="20"', 'width="26" height="26"')}</button></div>` : ''}`;
   }
 
-  async renderAlbum(id) {
-    const alb = await spotify.getAlbum(id);
-    if (!alb) return;
-    const tracks = alb.tracks?.items || [];
-
-    const html = `
-      <div class="view-content view-album">
-        <div class="hero-header">
-          <img src="${alb.images?.[0]?.url || ''}" alt="${alb.name}" class="hero-cover-img" />
-          <div class="hero-info">
-            <span class="hero-type">ALBUM</span>
-            <h1 class="hero-title">${alb.name}</h1>
-            <div class="hero-meta">
-              <span class="meta-owner"><strong>${alb.artists?.[0]?.name || ''}</strong></span>
-              <span class="meta-dot">•</span>
-              <span>${alb.release_date?.slice(0, 4) || '2022'}</span>
-              <span class="meta-dot">•</span>
-              <span>${tracks.length} songs</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="view-action-bar">
-          <button class="play-btn-circle-lg" id="btn-album-play">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-        </div>
-
-        <div class="track-table-container">
-          <table class="track-table">
-            <thead>
-              <tr>
-                <th style="width: 40px; text-align: center;">#</th>
-                <th>Title</th>
-                <th style="width: 70px; text-align: right;">Duration</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tracks.map((t, idx) => `
-                <tr class="track-row" data-track-index="${idx}">
-                  <td class="col-num">${t.track_number || idx + 1}</td>
-                  <td class="col-title">
-                    <div class="track-names">
-                      <span class="track-name">${t.name}</span>
-                      <span class="track-artist">${t.artists?.map(a => a.name).join(', ')}</span>
-                    </div>
-                  </td>
-                  <td class="col-dur">${this.formatDuration(t.duration_ms || 180000)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-
-    this.container.innerHTML = html;
-
-    this.container.querySelector('#btn-album-play')?.addEventListener('click', () => {
-      if (tracks[0]) {
-        state.queue.next = tracks;
-        audio.playTrack(tracks[0]);
-      }
-    });
-
-    this.container.querySelectorAll('.track-row').forEach(row => {
-      row.addEventListener('dblclick', () => {
-        const idx = parseInt(row.dataset.trackIndex);
-        if (tracks[idx]) {
-          state.queue.next = tracks.slice(idx);
-          audio.playTrack(tracks[idx]);
-        }
-      });
-    });
+  greeting() {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   }
 
-  async renderArtist(id) {
-    const art = await spotify.getArtist(id);
-    if (!art) return;
-    const topTracks = art.top_tracks || [];
-    const albums = art.albums || [];
+  // ---------- pages ----------
+  async home() {
+    const [recent, topArtists, topTracks] = await Promise.allSettled([
+      spotify.recentlyPlayed(),
+      spotify.topArtists(),
+      spotify.topTracks(),
+    ]);
+    const playlists = state.library.playlists;
+    const name = state.auth.user?.displayName || '';
 
-    const html = `
-      <div class="view-content view-artist">
-        <div class="artist-hero-header">
-          <img src="${art.images?.[0]?.url || ''}" alt="${art.name}" class="artist-hero-avatar" />
-          <div class="artist-hero-info">
-            <span class="hero-type">VERIFIED ARTIST</span>
-            <h1 class="artist-hero-title">${art.name}</h1>
-            <p class="artist-listeners">${(art.followers?.total || art.followers || 1500000).toLocaleString()} monthly listeners</p>
-          </div>
-        </div>
+    const quick = [
+      `<div class="quick-pick-card" data-nav="liked:"><div class="quick-pick-img liked-mini">♥</div><span class="quick-pick-title">Liked Songs</span></div>`,
+      ...playlists.slice(0, 5).map(
+        (p) => `<div class="quick-pick-card" data-nav="playlist:${esc(p.id)}">
+          <img src="${esc(pickImage(p.images, 64))}" class="quick-pick-img" alt="" />
+          <span class="quick-pick-title">${esc(p.name)}</span>
+          <button class="play-btn-circle" data-play-context="${esc(p.uri)}" title="Play">${PLAY_SVG}</button></div>`
+      ),
+    ].join('');
 
-        <div class="view-action-bar">
-          <button class="play-btn-circle-lg" id="btn-artist-play">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-        </div>
+    let body = `<h1 class="view-heading">${this.greeting()}${name ? `, ${esc(name)}` : ''}</h1><div class="quick-picks-grid">${quick}</div>`;
+    if (recent.status === 'fulfilled' && recent.value.length)
+      body += section('Recently played', grid(recent.value.slice(0, 12).map(trackCard)));
+    if (playlists.length) body += section('Your playlists', grid(playlists.slice(0, 18).map(playlistCard)));
+    if (topArtists.status === 'fulfilled' && topArtists.value.length)
+      body += section('Your top artists', grid(topArtists.value.slice(0, 12).map(artistCard)), 'Last 6 months');
 
-        <section class="artist-section">
-          <h2 class="section-title">Popular</h2>
-          <table class="track-table">
-            <tbody>
-              ${topTracks.map((t, idx) => `
-                <tr class="track-row" data-artist-track-index="${idx}">
-                  <td class="col-num">${idx + 1}</td>
-                  <td class="col-title">
-                    <img src="${t.album?.images?.[2]?.url || t.album?.images?.[0]?.url || ''}" class="track-thumb" />
-                    <div class="track-names">
-                      <span class="track-name">${t.name}</span>
-                    </div>
-                  </td>
-                  <td class="col-dur">${this.formatDuration(t.duration_ms || 180000)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </section>
+    let tableTracks = [];
+    if (topTracks.status === 'fulfilled' && topTracks.value.length) tableTracks = topTracks.value;
+    if (tableTracks.length) {
+      body += `<section class="shelf-section"><div class="shelf-header"><h2 class="shelf-title">Your top tracks</h2><span class="shelf-subtitle">Last 6 months</span></div>${this.trackTable(tableTracks.slice(0, 20), { art: true })}</section>`;
+    }
 
-        <section class="artist-section">
-          <h2 class="section-title">Discography</h2>
-          <div class="shelf-cards-row">
-            ${albums.map(al => `
-              <div class="media-card" data-album-id="${al.id}">
-                <div class="card-cover-wrap">
-                  <img src="${al.images?.[0]?.url || ''}" class="card-cover-img" />
-                </div>
-                <h3 class="card-title">${al.name}</h3>
-                <p class="card-desc">${al.release_date?.slice(0, 4) || 'Album'}</p>
-              </div>
-            `).join('')}
-          </div>
-        </section>
-      </div>
-    `;
-
-    this.container.innerHTML = html;
-
-    this.container.querySelector('#btn-artist-play')?.addEventListener('click', () => {
-      if (topTracks[0]) {
-        state.queue.next = topTracks;
-        audio.playTrack(topTracks[0]);
-      }
-    });
-
-    this.container.querySelectorAll('.track-row').forEach(row => {
-      row.addEventListener('dblclick', () => {
-        const idx = parseInt(row.dataset.artistTrackIndex);
-        if (topTracks[idx]) {
-          state.queue.next = topTracks.slice(idx);
-          audio.playTrack(topTracks[idx]);
-        }
-      });
-    });
-
-    this.container.querySelectorAll('[data-album-id]').forEach(c => {
-      c.addEventListener('click', () => navigateTo('album', c.dataset.albumId));
-    });
+    const allFailed = [recent, topArtists, topTracks].every((r) => r.status === 'rejected');
+    if (allFailed && !playlists.length) throw recent.reason;
+    return { html: `<div class="view-content view-home">${body}</div>` };
   }
 
-  async renderLiked() {
-    const tracks = await spotify.getLikedSongs();
+  async search() {
+    const q = state.ui.searchQuery.trim();
+    if (!q) {
+      return {
+        html: `<div class="view-content view-search"><h1 class="view-heading">Search</h1><p class="empty-msg">Search Spotify's full catalogue: songs, artists, albums, playlists and podcasts.</p></div>`,
+      };
+    }
+    const r = await spotify.search(q);
+    const tracks = (r.tracks?.items || []).filter(Boolean);
+    const artists = (r.artists?.items || []).filter(Boolean);
+    const albums = (r.albums?.items || []).filter(Boolean);
+    const playlists = (r.playlists?.items || []).filter(Boolean);
+    const shows = (r.shows?.items || []).filter(Boolean);
+    let body = `<h1 class="view-heading">Results for “${esc(q)}”</h1>`;
+    if (tracks.length) body += `<section class="shelf-section"><h2 class="shelf-title">Songs</h2>${this.trackTable(tracks)}</section>`;
+    if (artists.length) body += section('Artists', grid(artists.map(artistCard)));
+    if (albums.length) body += section('Albums', grid(albums.map(albumCard)));
+    if (playlists.length) body += section('Playlists', grid(playlists.map(playlistCard)));
+    if (shows.length) body += section('Podcasts', grid(shows.map(showCard)));
+    if (!tracks.length && !artists.length && !albums.length && !playlists.length && !shows.length)
+      body += '<p class="empty-msg">Nothing found.</p>';
+    return { html: `<div class="view-content view-search">${body}</div>` };
+  }
 
-    const html = `
+  async playlist(id) {
+    const p = await spotify.playlist(id);
+    const totalMs = p.trackItems.reduce((a, t) => a + (t.duration_ms || 0), 0);
+    const meta = `<strong>${esc(p.owner?.display_name || 'Spotify')}</strong><span class="meta-dot">•</span>${p.total} songs${totalMs ? `, ${Math.round(totalMs / 60000)} min` : ''}${p.followers?.total ? `<span class="meta-dot">•</span>${p.followers.total.toLocaleString()} likes` : ''}`;
+    const more = p.total > p.trackItems.length ? `<p class="empty-msg">Showing the first ${p.trackItems.length} of ${p.total} songs.</p>` : '';
+    return {
+      html: `<div class="view-content">${this.hero({ type: 'PLAYLIST', title: p.name, image: pickImage(p.images), desc: stripHtml(p.description), meta, playContext: p.uri })}${this.trackTable(p.trackItems, { contextUri: p.uri, date: true })}${more}</div>`,
+    };
+  }
+
+  async album(id) {
+    const a = await spotify.album(id);
+    const artists = (a.artists || []).map((x) => `<a data-nav="artist:${esc(x.id)}"><strong>${esc(x.name)}</strong></a>`).join(', ');
+    const meta = `${artists}<span class="meta-dot">•</span>${esc((a.release_date || '').slice(0, 4))}<span class="meta-dot">•</span>${a.total_tracks} songs`;
+    return {
+      html: `<div class="view-content">${this.hero({ type: (a.album_type || 'album').toUpperCase(), title: a.name, image: pickImage(a.images), meta, playContext: a.uri })}${this.trackTable(a.trackItems, { contextUri: a.uri, album: false, art: false })}${a.label ? `<p class="copyright">${esc(a.label)}</p>` : ''}</div>`,
+    };
+  }
+
+  async artist(id) {
+    const a = await spotify.artist(id);
+    const meta = `${(a.followers?.total || 0).toLocaleString()} followers${a.genres?.length ? `<span class="meta-dot">•</span>${esc(a.genres.slice(0, 3).join(', '))}` : ''}`;
+    let body = this.hero({ type: 'ARTIST', title: a.name, image: pickImage(a.images), meta, round: true, playContext: a.uri });
+    if (a.topTracks.length)
+      body += `<section class="artist-section"><h2 class="section-title">Popular</h2>${this.trackTable(a.topTracks.slice(0, 10), { album: false })}</section>`;
+    const albums = a.albums.filter((x) => x.album_type === 'album');
+    const singles = a.albums.filter((x) => x.album_type !== 'album');
+    if (albums.length) body += section('Albums', grid(albums.map(albumCard)));
+    if (singles.length) body += section('Singles & EPs', grid(singles.map(albumCard)));
+    return { html: `<div class="view-content view-artist">${body}</div>` };
+  }
+
+  async show(id) {
+    const s = await spotify.show(id);
+    const meta = `<strong>${esc(s.publisher)}</strong><span class="meta-dot">•</span>${s.total_episodes} episodes`;
+    return {
+      html: `<div class="view-content">${this.hero({ type: 'PODCAST', title: s.name, image: pickImage(s.images), desc: stripHtml(s.description).slice(0, 400), meta, playContext: s.uri })}${this.trackTable(s.episodeItems, { contextUri: s.uri, album: false, art: false, date: true, description: true })}</div>`,
+    };
+  }
+
+  async liked() {
+    const first = await spotify.savedTracks(0, 50);
+    const all = [...first.items];
+    const html = () => `
       <div class="view-content view-liked">
-        <div class="hero-header liked-hero-header">
-          <div class="liked-cover-art">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-          </div>
-          <div class="hero-info">
-            <span class="hero-type">PLAYLIST</span>
-            <h1 class="hero-title">Liked Songs</h1>
-            <div class="hero-meta">
-              <span class="meta-owner"><strong>Carmine</strong></span>
-              <span class="meta-dot">•</span>
-              <span>${tracks.length} songs</span>
-            </div>
-          </div>
+        <div class="hero-header">
+          <div class="liked-cover-art"><svg width="64" height="64" viewBox="0 0 24 24" fill="#fff"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></div>
+          <div class="hero-info"><span class="hero-type">PLAYLIST</span><h1 class="hero-title">Liked Songs</h1>
+          <div class="hero-meta"><strong>${esc(state.auth.user?.displayName || '')}</strong><span class="meta-dot">•</span>${first.total} songs</div></div>
         </div>
-
-        <div class="view-action-bar">
-          <button class="play-btn-circle-lg" id="btn-liked-play">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-        </div>
-
-        <div class="track-table-container">
-          <table class="track-table">
-            <thead>
-              <tr>
-                <th style="width: 40px; text-align: center;">#</th>
-                <th>Title</th>
-                <th>Album</th>
-                <th style="width: 70px; text-align: right;">Duration</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tracks.map((t, idx) => `
-                <tr class="track-row" data-liked-track-index="${idx}">
-                  <td class="col-num">${idx + 1}</td>
-                  <td class="col-title">
-                    <img src="${t.album?.images?.[2]?.url || t.album?.images?.[0]?.url || ''}" class="track-thumb" />
-                    <div class="track-names">
-                      <span class="track-name">${t.name}</span>
-                      <span class="track-artist">${t.artists?.map(a => a.name).join(', ')}</span>
-                    </div>
-                  </td>
-                  <td class="col-album">${t.album?.name || ''}</td>
-                  <td class="col-dur">${this.formatDuration(t.duration_ms || 180000)}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-
-    this.container.innerHTML = html;
-
-    this.container.querySelector('#btn-liked-play')?.addEventListener('click', () => {
-      if (tracks[0]) {
-        state.queue.next = tracks;
-        audio.playTrack(tracks[0]);
-      }
-    });
-
-    this.container.querySelectorAll('.track-row').forEach(row => {
-      row.addEventListener('dblclick', () => {
-        const idx = parseInt(row.dataset.likedTrackIndex);
-        if (tracks[idx]) {
-          state.queue.next = tracks.slice(idx);
-          audio.playTrack(tracks[idx]);
-        }
-      });
-    });
-  }
-
-  async renderSearch() {
-    const query = state.ui.searchQuery;
-    let results = null;
-    if (query) {
-      results = await spotify.search(query);
-    }
-
-    const categories = [
-      { name: 'Podcasts', color: '#006450' },
-      { name: 'Made For You', color: '#1e3264' },
-      { name: 'Charts', color: '#8d67ab' },
-      { name: 'New Releases', color: '#e8115b' },
-      { name: 'Discover', color: '#8c1932' },
-      { name: 'Live Events', color: '#7358ff' },
-      { name: 'Electronic', color: '#af2896' },
-      { name: 'Hip-Hop', color: '#bc5900' },
-      { name: 'Indie', color: '#503750' },
-      { name: 'Rock', color: '#e91429' },
-      { name: 'Chill', color: '#477d95' },
-      { name: 'Focus', color: '#509bf5' }
-    ];
-
-    const html = `
-      <div class="view-content view-search">
-        ${!results ? `
-          <h2 class="view-heading">Browse all</h2>
-          <div class="genres-grid">
-            ${categories.map(c => `
-              <div class="genre-card" style="background-color: ${c.color}">
-                <h3 class="genre-title">${c.name}</h3>
-              </div>
-            `).join('')}
-          </div>
-        ` : `
-          <div class="search-results-section">
-            <h2 class="section-title">Songs</h2>
-            <div class="track-table-container">
-              <table class="track-table">
-                <tbody>
-                  ${(results.tracks?.items || []).slice(0, 5).map((t, idx) => `
-                    <tr class="track-row" data-search-track-index="${idx}">
-                      <td class="col-num">${idx + 1}</td>
-                      <td class="col-title">
-                        <img src="${t.album?.images?.[2]?.url || t.album?.images?.[0]?.url || ''}" class="track-thumb" />
-                        <div class="track-names">
-                          <span class="track-name">${t.name}</span>
-                          <span class="track-artist">${t.artists?.map(a => a.name).join(', ')}</span>
-                        </div>
-                      </td>
-                      <td class="col-dur">${this.formatDuration(t.duration_ms || 180000)}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-
-            <h2 class="section-title" style="margin-top: 32px;">Playlists</h2>
-            <div class="shelf-cards-row">
-              ${(results.playlists?.items || []).map(pl => `
-                <div class="media-card" data-playlist-id="${pl.id}">
-                  <div class="card-cover-wrap">
-                    <img src="${pl.images?.[0]?.url || ''}" class="card-cover-img" />
-                  </div>
-                  <h3 class="card-title">${pl.name}</h3>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `}
-      </div>
-    `;
-
-    this.container.innerHTML = html;
-
-    if (results?.tracks?.items) {
-      this.container.querySelectorAll('.track-row').forEach(row => {
-        row.addEventListener('dblclick', () => {
-          const idx = parseInt(row.dataset.searchTrackIndex);
-          audio.playTrack(results.tracks.items[idx]);
+        <div class="view-action-bar"><button class="play-btn-circle-lg" id="liked-play" title="Play">${PLAY_SVG.replace('width="20" height="20"', 'width="26" height="26"')}</button></div>
+        <div id="liked-table">${this.trackTable(all, { date: true })}</div>
+        ${all.length < first.total ? '<div style="text-align:center;margin-top:20px"><button class="settings-btn btn-primary" id="liked-more">Load more</button></div>' : ''}
+      </div>`;
+    return {
+      html: html(),
+      after: () => {
+        document.getElementById('liked-play')?.addEventListener('click', () => audio.playUris(all.map((t) => t.uri), 0).catch(() => {}));
+        const btn = document.getElementById('liked-more');
+        btn?.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = 'Loading…';
+          try {
+            const next = await spotify.savedTracks(all.length, 50);
+            all.push(...next.items);
+            const idx = +document.querySelector('#liked-table table').dataset.table;
+            this.tables[idx] = { tracks: all, contextUri: null };
+            document.getElementById('liked-table').innerHTML = this.trackTable(all, { date: true }).replace(/data-table="\d+"/, `data-table="${idx}"`);
+            this.tables.pop();
+            this._markPlaying();
+            this._refreshHearts();
+            if (all.length >= first.total) btn.remove();
+            else {
+              btn.disabled = false;
+              btn.textContent = 'Load more';
+            }
+          } catch (e) {
+            toast(`Could not load more: ${e.message}`, 'error');
+            btn.disabled = false;
+            btn.textContent = 'Load more';
+          }
         });
-      });
-    }
-
-    this.container.querySelectorAll('[data-playlist-id]').forEach(c => {
-      c.addEventListener('click', () => navigateTo('playlist', c.dataset.playlistId));
-    });
+      },
+    };
   }
 
-  renderQueue() {
-    const current = state.playback.currentTrack;
-    const nextTracks = state.queue.next;
-
-    const html = `
-      <div class="view-content view-queue">
-        <h1 class="view-heading">Play Queue</h1>
-
-        <section class="queue-section">
-          <h2 class="section-title">Now Playing</h2>
-          ${current ? `
-            <div class="queue-item current">
-              <img src="${current.album?.images?.[2]?.url || current.album?.images?.[0]?.url || ''}" class="queue-thumb" />
-              <div class="queue-names">
-                <span class="queue-title">${current.name}</span>
-                <span class="queue-artist">${current.artists?.map(a => a.name).join(', ')}</span>
-              </div>
-              <span class="queue-dur">${this.formatDuration(current.duration_ms || 180000)}</span>
-            </div>
-          ` : `<p class="empty-msg">No track currently playing</p>`}
-        </section>
-
-        <section class="queue-section" style="margin-top: 32px;">
-          <h2 class="section-title">Next Up</h2>
-          ${nextTracks.length > 0 ? nextTracks.map((t, idx) => `
-            <div class="queue-item" data-queue-index="${idx}">
-              <span class="queue-idx">${idx + 1}</span>
-              <img src="${t.album?.images?.[2]?.url || t.album?.images?.[0]?.url || ''}" class="queue-thumb" />
-              <div class="queue-names">
-                <span class="queue-title">${t.name}</span>
-                <span class="queue-artist">${t.artists?.map(a => a.name).join(', ')}</span>
-              </div>
-              <span class="queue-dur">${this.formatDuration(t.duration_ms || 180000)}</span>
-            </div>
-          `).join('') : `<p class="empty-msg">Queue is empty</p>`}
-        </section>
-      </div>
-    `;
-
-    this.container.innerHTML = html;
-
-    this.container.querySelectorAll('.queue-item[data-queue-index]').forEach(el => {
-      el.addEventListener('dblclick', () => {
-        const idx = parseInt(el.dataset.queueIndex);
-        audio.playTrack(nextTracks[idx]);
-      });
-    });
+  async savedAlbums() {
+    const albums = await spotify.savedAlbums();
+    state.library.albums = albums;
+    return { html: `<div class="view-content"><h1 class="view-heading">Your Albums</h1>${albums.length ? grid(albums.map(albumCard)) : '<p class="empty-msg">You have no saved albums.</p>'}</div>` };
   }
 
-  renderLyrics() {
-    const current = state.playback.currentTrack;
-    const lyricsLines = DEMO_LYRICS.default;
+  async followedArtists() {
+    const artists = await spotify.followedArtists();
+    state.library.artists = artists;
+    return { html: `<div class="view-content"><h1 class="view-heading">Followed Artists</h1>${artists.length ? grid(artists.map(artistCard)) : '<p class="empty-msg">You do not follow any artists.</p>'}</div>` };
+  }
 
-    const html = `
-      <div class="view-content view-lyrics">
-        <div class="lyrics-container" id="lyrics-scroll-box">
-          <div class="lyrics-header">
-            <h2>${current?.name || 'Now Playing'}</h2>
-            <p>${current?.artists?.map(a => a.name).join(', ') || ''}</p>
-          </div>
-          <div class="lyrics-lines">
-            ${lyricsLines.map((line, idx) => `
-              <div class="lyrics-line" data-line-time="${line.time}" data-line-idx="${idx}">
-                ${line.text}
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      </div>
-    `;
+  async savedShows() {
+    const shows = await spotify.savedShows();
+    state.library.shows = shows;
+    return { html: `<div class="view-content"><h1 class="view-heading">Your Podcasts</h1>${shows.length ? grid(shows.map(showCard)) : '<p class="empty-msg">You have no saved podcasts.</p>'}</div>` };
+  }
 
-    this.container.innerHTML = html;
+  async queue() {
+    await audio.refreshQueue();
+    const cur = state.queue.current || state.playback.currentTrack;
+    const row = (t, i) => `
+      <div class="queue-item" data-play-uri="${esc(t.uri)}">
+        ${i !== undefined ? `<span class="queue-idx">${i + 1}</span>` : ''}
+        <img src="${esc(pickImage(t.album?.images, 64))}" class="queue-thumb" alt="" />
+        <div class="queue-names"><span class="queue-title">${esc(t.name)}</span><span class="queue-artist">${esc(t.artists?.map((a) => a.name).join(', '))}</span></div>
+        <span class="queue-dur">${formatDuration(t.duration_ms)}</span>
+      </div>`;
+    return {
+      html: `<div class="view-content view-queue"><h1 class="view-heading">Queue</h1>
+        <h2 class="section-title">Now playing</h2>${cur ? row(cur) : '<p class="empty-msg">Nothing is playing.</p>'}
+        <h2 class="section-title" style="margin-top:32px">Next up</h2>${state.queue.next.length ? state.queue.next.slice(0, 50).map(row).join('') : '<p class="empty-msg">The queue is empty.</p>'}</div>`,
+    };
+  }
 
-    // Click line to seek
-    this.container.querySelectorAll('.lyrics-line').forEach(el => {
-      el.addEventListener('click', () => {
-        const t = parseInt(el.dataset.lineTime);
-        audio.seek(t);
-      });
+  async fetchLyrics(track) {
+    if (this.lyricsCache.has(track.uri)) return this.lyricsCache.get(track.uri);
+    const params = new URLSearchParams({
+      track_name: track.name,
+      artist_name: track.artists?.[0]?.name || '',
+      album_name: track.album?.name || '',
+      duration: Math.round((track.duration_ms || 0) / 1000),
     });
-
-    // Sync line highlighting with progress
-    events.on('playback:progress', ({ positionMs }) => {
-      let activeIdx = 0;
-      for (let i = 0; i < lyricsLines.length; i++) {
-        if (positionMs >= lyricsLines[i].time) {
-          activeIdx = i;
+    let result = null;
+    try {
+      const res = await fetch(`https://lrclib.net/api/get?${params}`);
+      if (res.ok) {
+        const d = await res.json();
+        if (d.syncedLyrics) {
+          const lines = [];
+          for (const raw of d.syncedLyrics.split('\n')) {
+            const m = raw.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/);
+            if (m) lines.push({ time: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: m[3] });
+          }
+          result = { synced: true, lines };
+        } else if (d.plainLyrics) {
+          result = { synced: false, lines: d.plainLyrics.split('\n').map((text) => ({ time: 0, text })) };
         }
       }
-      this.container.querySelectorAll('.lyrics-line').forEach((el, idx) => {
-        if (idx === activeIdx) {
-          el.classList.add('active');
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-          el.classList.remove('active');
-        }
-      });
-    });
+    } catch {
+      /* offline lyrics service */
+    }
+    this.lyricsCache.set(track.uri, result);
+    return result;
   }
 
-  renderSettings() {
-    const s = state.settings;
+  async lyricsView() {
+    const track = state.playback.currentTrack;
+    if (!track || track.type !== 'track')
+      return { html: '<div class="view-content view-lyrics"><div class="lyrics-container"><p class="empty-msg">Play a song to see its lyrics.</p></div></div>' };
+    const lyr = await this.fetchLyrics(track);
+    const head = `<div class="lyrics-header"><h2>${esc(track.name)}</h2><p>${esc(track.artists.map((a) => a.name).join(', '))}</p></div>`;
+    if (!lyr)
+      return { html: `<div class="view-content view-lyrics"><div class="lyrics-container">${head}<p class="empty-msg">No lyrics found for this song.</p></div></div>` };
+    return {
+      html: `<div class="view-content view-lyrics"><div class="lyrics-container">${head}<div class="lyrics-lines">${lyr.lines
+        .map((l, i) => `<div class="lyrics-line ${lyr.synced ? '' : 'plain'}" data-t="${l.time}" data-i="${i}">${esc(l.text) || '&nbsp;'}</div>`)
+        .join('')}</div></div></div>`,
+      after: () => {
+        this.lyrics = lyr.synced ? lyr : null;
+        this.lyricsIdx = -1;
+        this.container.querySelectorAll('.lyrics-line').forEach((el) =>
+          el.addEventListener('click', () => lyr.synced && audio.seek(+el.dataset.t))
+        );
+        this._syncLyrics(state.playback.positionMs);
+      },
+    };
+  }
 
-    const html = `
+  _syncLyrics(positionMs) {
+    if (!this.lyrics || state.currentPage.type !== 'lyrics') return;
+    let idx = -1;
+    for (let i = 0; i < this.lyrics.lines.length; i++) if (positionMs >= this.lyrics.lines[i].time) idx = i;
+    if (idx === this.lyricsIdx) return;
+    this.lyricsIdx = idx;
+    const els = this.container.querySelectorAll('.lyrics-line');
+    els.forEach((el, i) => el.classList.toggle('active', i === idx));
+    els[idx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async settings() {
+    const s = state.settings;
+    const u = state.auth.user;
+    const redirect = spotify.redirectUri;
+    const usingShared = !s.clientId.trim();
+    return {
+      html: `
       <div class="view-content view-settings">
         <h1 class="view-heading">Settings</h1>
 
         <div class="settings-group">
-          <h2 class="settings-group-title">Spotify Account</h2>
-          <div class="settings-row">
-            <div>
-              <strong>Mode</strong>
-              <p class="settings-desc">Currently running: <strong>${s.demoMode ? 'Spotifast Demo Mode (Offline)' : 'Live Spotify Account'}</strong></p>
-            </div>
-            <div>
-              ${s.demoMode ? `
-                <button class="settings-btn btn-primary" id="btn-spotify-login">Sign in with Spotify</button>
-              ` : `
-                <button class="settings-btn btn-danger" id="btn-spotify-logout">Sign out</button>
-              `}
-            </div>
-          </div>
-
-          <div class="settings-row">
-            <div>
-              <strong>Spotify Client ID</strong>
-              <p class="settings-desc">Custom registered PKCE Client ID from Spotify Developer Dashboard</p>
-            </div>
-            <input type="text" id="setting-client-id" class="settings-input" value="${s.clientId || ''}" placeholder="d420a117a32841c2b3474932e49fb54b" />
-          </div>
+          <h2 class="settings-group-title">Account</h2>
+          <div class="settings-row"><div><strong>${esc(u?.displayName || '')}</strong>
+            <p class="settings-desc">${esc(u?.id || '')} • ${esc(u?.country || '')} • Plan: <b>${esc(u?.product || 'unknown')}</b>${u?.product !== 'premium' ? ' (in-browser playback needs Premium)' : ''}</p></div>
+            <button class="settings-btn btn-danger" id="btn-logout">Sign out</button></div>
         </div>
 
         <div class="settings-group">
-          <h2 class="settings-group-title">Audio & Playback</h2>
-          <div class="settings-row">
-            <div>
-              <strong>Audio Quality</strong>
-              <p class="settings-desc">Streaming quality for Spotify playback</p>
-            </div>
-            <select id="setting-quality" class="settings-select">
-              <option value="normal" ${s.audioQuality === 'normal' ? 'selected' : ''}>Normal (96 kbps)</option>
-              <option value="high" ${s.audioQuality === 'high' ? 'selected' : ''}>High (160 kbps)</option>
-              <option value="very_high" ${s.audioQuality === 'very_high' ? 'selected' : ''}>Very High (320 kbps)</option>
-            </select>
-          </div>
-
-          <div class="settings-row">
-            <div>
-              <strong>Volume Normalization</strong>
-              <p class="settings-desc">Keep consistent volume between tracks</p>
-            </div>
-            <input type="checkbox" id="setting-norm" ${s.volumeNormalization ? 'checked' : ''} class="settings-checkbox" />
-          </div>
-
-          <div class="settings-row">
-            <div>
-              <strong>Player Bar Visualizer</strong>
-              <p class="settings-desc">Ambient reactive visualizer glowing behind the player footer</p>
-            </div>
-            <select id="setting-bar-vis" class="settings-select">
-              <option value="spectrum" ${s.playerBarVis === 'spectrum' ? 'selected' : ''}>Spectrum Analyzer</option>
-              <option value="waveform" ${s.playerBarVis === 'waveform' ? 'selected' : ''}>Waveform</option>
-              <option value="off" ${s.playerBarVis === 'off' ? 'selected' : ''}>Off</option>
-            </select>
-          </div>
+          <h2 class="settings-group-title">Spotify app (Client ID)</h2>
+          <p class="settings-desc" style="margin-bottom:12px">Currently using: <b>${usingShared ? 'the shared Spotifast Client ID' : 'your own Client ID'}</b>.
+          If pages fail with HTTP 403, the shared app is not allowing your account: create your own app at
+          <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a>,
+          add this Redirect URI, tick “Web API” and “Web Playback SDK”, add your Spotify account under <i>User management</i>, paste the Client ID below and sign in again.</p>
+          <div class="settings-row"><div><strong>Redirect URI</strong></div><input class="settings-input" readonly value="${esc(redirect)}" onclick="this.select()" /></div>
+          <div class="settings-row"><div><strong>Client ID</strong><p class="settings-desc">Leave empty for the shared one (${DEFAULT_CLIENT_ID.slice(0, 6)}…)</p></div>
+            <input class="settings-input" id="setting-client-id" value="${esc(s.clientId)}" placeholder="Your Spotify Client ID" /></div>
+          <div class="settings-row"><span></span><button class="settings-btn btn-primary" id="btn-save-client">Save &amp; sign in again</button></div>
         </div>
 
         <div class="settings-group">
-          <h2 class="settings-group-title">Appearance & Themes</h2>
-          <div class="settings-row">
-            <div>
-              <strong>Theme</strong>
-              <p class="settings-desc">Color palette matching Spotifast desktop</p>
-            </div>
-            <select id="setting-theme" class="settings-select">
-              <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Spotifast Dark</option>
-              <option value="light" ${s.theme === 'light' ? 'selected' : ''}>Spotifast Light</option>
-              <option value="custom" ${s.theme === 'custom' ? 'selected' : ''}>Custom Accent</option>
-            </select>
-          </div>
-
-          <div class="settings-row">
-            <div>
-              <strong>Accent Color</strong>
-              <p class="settings-desc">Primary brand & highlight color</p>
-            </div>
-            <input type="color" id="setting-accent" value="${s.accentColor || '#1ed760'}" />
-          </div>
-
-          <div class="settings-row">
-            <div>
-              <strong>Winamp Scale</strong>
-              <p class="settings-desc">Integer pixel scaling for the Winamp mini player</p>
-            </div>
-            <select id="setting-winamp-scale" class="settings-select">
-              <option value="1" ${s.winampScale === 1 ? 'selected' : ''}>1x (Original 275px)</option>
-              <option value="2" ${s.winampScale === 2 ? 'selected' : ''}>2x (Crisp Retina 550px)</option>
-              <option value="3" ${s.winampScale === 3 ? 'selected' : ''}>3x (Large 825px)</option>
-            </select>
-          </div>
+          <h2 class="settings-group-title">Playback devices</h2>
+          <div id="devices-list" class="devices-list">${loading()}</div>
         </div>
 
         <div class="settings-group">
-          <h2 class="settings-group-title">Keyboard Shortcuts</h2>
+          <h2 class="settings-group-title">Appearance</h2>
+          <div class="settings-row"><div><strong>Theme</strong></div>
+            <select id="setting-theme" class="settings-select"><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Dark</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Light</option></select></div>
+          <div class="settings-row"><div><strong>Accent colour</strong></div><input type="color" id="setting-accent" value="${esc(s.accentColor)}" /></div>
+          <div class="settings-row"><div><strong>Player bar visualiser</strong></div>
+            <select id="setting-bar-vis" class="settings-select"><option value="spectrum" ${s.playerBarVis === 'spectrum' ? 'selected' : ''}>Spectrum</option><option value="waveform" ${s.playerBarVis === 'waveform' ? 'selected' : ''}>Waveform</option><option value="off" ${s.playerBarVis === 'off' ? 'selected' : ''}>Off</option></select></div>
+          <div class="settings-row"><div><strong>Winamp scale</strong></div>
+            <select id="setting-winamp-scale" class="settings-select">${[1, 2, 3].map((n) => `<option value="${n}" ${s.winampScale === n ? 'selected' : ''}>${n}x</option>`).join('')}</select></div>
+        </div>
+
+        <div class="settings-group">
+          <h2 class="settings-group-title">Keyboard shortcuts</h2>
           <table class="shortcuts-table">
             <tr><td><code>Space</code></td><td>Play / Pause</td></tr>
-            <tr><td><code>Ctrl+Right</code> / <code>Cmd+Right</code></td><td>Next Track</td></tr>
-            <tr><td><code>Ctrl+Left</code> / <code>Cmd+Left</code></td><td>Previous Track</td></tr>
-            <tr><td><code>Ctrl+Up</code> / <code>Ctrl+Down</code></td><td>Volume Up / Down</td></tr>
-            <tr><td><code>Ctrl+M</code> / <code>Cmd+Shift+M</code></td><td>Toggle Winamp Mini Player</td></tr>
-            <tr><td><code>V</code></td><td>Toggle MilkDrop Visualizer</td></tr>
-            <tr><td><code>L</code></td><td>Toggle Synced Lyrics</td></tr>
-            <tr><td><code>Q</code></td><td>Toggle Queue</td></tr>
-            <tr><td><code>/</code> or <code>Ctrl+K</code></td><td>Focus Search</td></tr>
+            <tr><td><code>Ctrl+→</code> / <code>Ctrl+←</code></td><td>Next / Previous</td></tr>
+            <tr><td><code>Ctrl+↑</code> / <code>Ctrl+↓</code></td><td>Volume</td></tr>
+            <tr><td><code>Ctrl+M</code></td><td>Winamp mini player</td></tr>
+            <tr><td><code>V</code></td><td>MilkDrop visualiser</td></tr>
+            <tr><td><code>L</code></td><td>Lyrics</td></tr>
+            <tr><td><code>Q</code></td><td>Queue</td></tr>
+            <tr><td><code>/</code> or <code>Ctrl+K</code></td><td>Search</td></tr>
           </table>
         </div>
-      </div>
-    `;
+      </div>`,
+      after: () => {
+        const $ = (id) => document.getElementById(id);
+        $('btn-logout').onclick = () => spotify.logout();
+        $('btn-save-client').onclick = () => {
+          s.clientId = $('setting-client-id').value.trim();
+          saveSettings();
+          spotify.logout();
+          spotify.login();
+        };
+        $('setting-theme').onchange = (e) => {
+          s.theme = e.target.value;
+          document.body.className = `theme-${s.theme}`;
+          saveSettings();
+        };
+        $('setting-accent').oninput = (e) => {
+          s.accentColor = e.target.value;
+          document.documentElement.style.setProperty('--color-accent', s.accentColor);
+          saveSettings();
+        };
+        $('setting-bar-vis').onchange = (e) => {
+          s.playerBarVis = e.target.value;
+          saveSettings();
+        };
+        $('setting-winamp-scale').onchange = (e) => events.emit('winamp:scale', +e.target.value);
+        this.loadDevices($('devices-list'));
+      },
+    };
+  }
 
-    this.container.innerHTML = html;
-
-    // Login / Logout buttons
-    this.container.querySelector('#btn-spotify-login')?.addEventListener('click', () => spotify.login());
-    this.container.querySelector('#btn-spotify-logout')?.addEventListener('click', () => {
-      spotify.logout();
-      this.renderSettings();
-    });
-
-    // Inputs
-    this.container.querySelector('#setting-client-id')?.addEventListener('change', (e) => {
-      s.clientId = e.target.value.trim();
-      saveSettings();
-    });
-
-    this.container.querySelector('#setting-quality')?.addEventListener('change', (e) => {
-      s.audioQuality = e.target.value;
-      saveSettings();
-    });
-
-    this.container.querySelector('#setting-norm')?.addEventListener('change', (e) => {
-      s.volumeNormalization = e.target.checked;
-      saveSettings();
-    });
-
-    this.container.querySelector('#setting-bar-vis')?.addEventListener('change', (e) => {
-      s.playerBarVis = e.target.value;
-      saveSettings();
-    });
-
-    this.container.querySelector('#setting-theme')?.addEventListener('change', (e) => {
-      s.theme = e.target.value;
-      document.body.className = `theme-${s.theme}`;
-      saveSettings();
-    });
-
-    this.container.querySelector('#setting-accent')?.addEventListener('input', (e) => {
-      s.accentColor = e.target.value;
-      document.documentElement.style.setProperty('--color-accent', s.accentColor);
-      saveSettings();
-    });
-
-    this.container.querySelector('#setting-winamp-scale')?.addEventListener('change', (e) => {
-      const scale = parseInt(e.target.value);
-      events.emit('winamp:scale', scale);
-    });
+  async loadDevices(el) {
+    try {
+      const devices = await spotify.devices();
+      if (!devices.length) {
+        el.innerHTML = '<p class="settings-desc">No devices found. The “Spotifast Web” device appears here once the browser player is ready (Spotify Premium required).</p>';
+        return;
+      }
+      el.innerHTML = devices
+        .map(
+          (d) => `<div class="settings-row"><div><strong>${esc(d.name)}</strong><p class="settings-desc">${esc(d.type)}${d.is_active ? ' • playing now' : ''}</p></div>
+          <button class="settings-btn ${d.is_active ? '' : 'btn-primary'}" data-device="${esc(d.id)}">${d.is_active ? 'Active' : 'Play here'}</button></div>`
+        )
+        .join('');
+      el.querySelectorAll('[data-device]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          try {
+            await spotify.transfer(b.dataset.device, true);
+            state.playback.activeDeviceId = b.dataset.device;
+            toast('Playback moved', 'info', 2000);
+            setTimeout(() => this.loadDevices(el), 800);
+          } catch (e) {
+            toast(`Could not switch device: ${e.message}`, 'error');
+          }
+        })
+      );
+    } catch (e) {
+      el.innerHTML = `<p class="settings-desc">Could not load devices: ${esc(e.message)}</p>`;
+    }
   }
 }
 

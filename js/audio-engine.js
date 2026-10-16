@@ -1,349 +1,318 @@
-// Spotifast Web - Audio Engine & Web Audio DSP
-// Implements 10-band Graphic Equalizer, AnalyserNode, AudioContext & Synth Fallback
+// Spotifast Web - Playback controller
+// Real playback through the Spotify Web Playback SDK (this browser appears as the
+// "Spotifast Web" Spotify Connect device) and the Web API player endpoints, so it
+// can also control playback on your phone, speakers or desktop apps.
 
-import { state, events } from './state.js';
+import { state, events, toast } from './state.js';
+import { spotify, uriId } from './spotify-api.js';
 
-export const EQ_FREQUENCIES = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const REPEAT = ['off', 'context', 'track'];
 
-export class AudioEngine {
+export function normalizeTrack(t) {
+  if (!t) return null;
+  const album = t.album || t.show || {};
+  return {
+    id: t.id || uriId(t.uri),
+    uri: t.uri,
+    name: t.name,
+    type: t.type || 'track',
+    duration_ms: t.duration_ms,
+    explicit: !!t.explicit,
+    artists: (t.artists || (t.show ? [{ name: t.show.name, uri: t.show.uri }] : [])).map((a) => ({
+      id: a.id || uriId(a.uri),
+      name: a.name,
+      uri: a.uri,
+    })),
+    album: {
+      id: album.id || uriId(album.uri),
+      name: album.name,
+      uri: album.uri,
+      images: album.images || [],
+    },
+  };
+}
+
+class PlaybackController {
   constructor() {
-    this.audioElement = new Audio();
-    this.audioElement.crossOrigin = 'anonymous';
-    this.audioElement.preload = 'auto';
-
-    this.ctx = null;
-    this.sourceNode = null;
-    this.preampGain = null;
-    this.eqFilters = [];
-    this.analyser = null;
-    this.masterGain = null;
-
-    this.isSynthPlaying = false;
-    this.synthInterval = null;
-    this.synthNodes = [];
-
-    this._setupAudioElementListeners();
+    this.anchorPos = 0;
+    this.anchorTs = performance.now();
+    this.tickTimer = null;
+    this.pollTimer = null;
+    this.volTimer = null;
+    this.lastTrackUri = null;
+    this.preMuteVolume = 0.8;
+    this.seeding = false;
   }
 
-  _ensureContext() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx();
-
-      // Create AnalyserNode (matching Spotifast FFT_SAMPLES = 512)
-      this.analyser = this.ctx.createAnalyser();
-      this.analyser.fftSize = 512;
-      this.analyser.smoothingTimeConstant = 0.75;
-
-      // Preamp gain (-12dB to +12dB)
-      this.preampGain = this.ctx.createGain();
-      this.preampGain.gain.value = 1.0;
-
-      // Master gain
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = state.playback.isMuted ? 0 : state.playback.volume;
-
-      // 10-band Equalizer filters (peaking)
-      this.eqFilters = EQ_FREQUENCIES.map((freq) => {
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'peaking';
-        filter.frequency.value = freq;
-        filter.Q.value = 1.4;
-        filter.gain.value = 0;
-        return filter;
-      });
-
-      // Connect HTML5 Audio element through Web Audio graph
+  start() {
+    events.on('player:state', (s) => this._fromSdk(s));
+    events.on('player:ready', async (deviceId) => {
+      // Make this browser an addressable device without interrupting anything.
       try {
-        this.sourceNode = this.ctx.createMediaElementSource(this.audioElement);
-        // source -> preamp -> eq0 -> eq1 -> ... -> eq9 -> analyser -> masterGain -> destination
-        let lastNode = this.sourceNode;
-        lastNode.connect(this.preampGain);
-        lastNode = this.preampGain;
-
-        for (const filter of this.eqFilters) {
-          lastNode.connect(filter);
-          lastNode = filter;
-        }
-
-        lastNode.connect(this.analyser);
-        this.analyser.connect(this.masterGain);
-        this.masterGain.connect(this.ctx.destination);
-      } catch (e) {
-        console.warn('Could not hook media element to Web Audio (cross-origin or already hooked):', e);
+        const devices = await spotify.devices();
+        if (!devices.some((d) => d.is_active)) await spotify.transfer(deviceId, false);
+      } catch {
+        /* user can pick a device manually */
       }
-
-      this.applySavedEqualizer();
-    }
-
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
-  }
-
-  _setupAudioElementListeners() {
-    this.audioElement.addEventListener('timeupdate', () => {
-      if (!this.isSynthPlaying) {
-        state.playback.positionMs = Math.floor(this.audioElement.currentTime * 1000);
-        events.emit('playback:progress', {
-          positionMs: state.playback.positionMs,
-          durationMs: state.playback.durationMs
-        });
-      }
+      this.poll();
+    });
+    events.on('player:error', ({ kind, message }) => {
+      const hint = kind === 'account' ? ' (Spotify Premium is required for in-browser playback)' : '';
+      toast(`Player ${kind} error: ${message}${hint}`, 'error', 9000);
     });
 
-    this.audioElement.addEventListener('durationchange', () => {
-      if (!this.isSynthPlaying && this.audioElement.duration && !isNaN(this.audioElement.duration)) {
-        state.playback.durationMs = Math.floor(this.audioElement.duration * 1000);
-        events.emit('playback:progress', {
-          positionMs: state.playback.positionMs,
-          durationMs: state.playback.durationMs
-        });
-      }
-    });
-
-    this.audioElement.addEventListener('ended', () => {
-      events.emit('playback:ended');
-    });
-
-    this.audioElement.addEventListener('error', (err) => {
-      console.warn('Audio element error, falling back to synth engine:', err);
-      if (state.playback.isPlaying) {
-        this.playSynthesizer();
-      }
-    });
+    this.tickTimer = setInterval(() => this._tick(), 250);
+    this.pollTimer = setInterval(() => this.poll(), 5000);
+    this.poll();
   }
 
-  applySavedEqualizer() {
-    if (!this.ctx) return;
-    const { eqEnabled, eqPreamp, eqBands } = state.settings;
-
-    // Preamp dB to linear gain
-    const preampVal = eqEnabled ? Math.pow(10, eqPreamp / 20) : 1.0;
-    this.preampGain.gain.setValueAtTime(preampVal, this.ctx.currentTime);
-
-    // Filter bands
-    this.eqFilters.forEach((filter, i) => {
-      const gain = eqEnabled && eqBands[i] !== undefined ? eqBands[i] : 0;
-      filter.gain.setValueAtTime(gain, this.ctx.currentTime);
-    });
+  stop() {
+    clearInterval(this.tickTimer);
+    clearInterval(this.pollTimer);
   }
 
-  setBandGain(bandIndex, gainDb) {
-    this._ensureContext();
-    if (this.eqFilters[bandIndex]) {
-      this.eqFilters[bandIndex].gain.setTargetAtTime(gainDb, this.ctx.currentTime, 0.05);
-      state.settings.eqBands[bandIndex] = gainDb;
-    }
+  // ---------- State sync ----------
+  _setPosition(ms) {
+    state.playback.positionMs = ms;
+    this.anchorPos = ms;
+    this.anchorTs = performance.now();
   }
 
-  setPreamp(gainDb) {
-    this._ensureContext();
-    if (this.preampGain) {
-      const linear = Math.pow(10, gainDb / 20);
-      this.preampGain.gain.setTargetAtTime(linear, this.ctx.currentTime, 0.05);
-      state.settings.eqPreamp = gainDb;
-    }
+  _tick() {
+    const p = state.playback;
+    if (!p.isPlaying || !p.currentTrack) return;
+    const pos = Math.min(p.durationMs || Infinity, this.anchorPos + (performance.now() - this.anchorTs));
+    p.positionMs = pos;
+    events.emit('playback:progress', { positionMs: pos, durationMs: p.durationMs });
   }
 
-  setEqualizerEnabled(enabled) {
-    this._ensureContext();
-    state.settings.eqEnabled = enabled;
-    this.applySavedEqualizer();
-  }
-
-  setVolume(volume) {
-    state.playback.volume = volume;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(
-        state.playback.isMuted ? 0 : volume,
-        this.ctx.currentTime,
-        0.05
-      );
-    }
-    this.audioElement.volume = state.playback.isMuted ? 0 : volume;
-    events.emit('playback:volume', { volume, isMuted: state.playback.isMuted });
-  }
-
-  setMuted(isMuted) {
-    state.playback.isMuted = isMuted;
-    this.setVolume(state.playback.volume);
-  }
-
-  async playTrack(track, offsetMs = 0) {
-    this._ensureContext();
+  _applyTrack(track) {
     state.playback.currentTrack = track;
-    state.playback.durationMs = track.duration_ms || 180000;
-    state.playback.positionMs = offsetMs;
-    state.playback.isPlaying = true;
-
-    this.stopSynth();
-
-    const previewUrl = track.preview_url;
-    if (previewUrl) {
-      try {
-        this.audioElement.src = previewUrl;
-        this.audioElement.currentTime = offsetMs / 1000;
-        await this.audioElement.play();
-        events.emit('playback:state', { isPlaying: true, track });
-        return;
-      } catch (e) {
-        console.warn('Playback of preview failed, switching to synthesizer:', e);
+    state.playback.durationMs = track?.duration_ms || 0;
+    if (track && track.uri !== this.lastTrackUri) {
+      this.lastTrackUri = track.uri;
+      events.emit('playback:track', track);
+      this.refreshQueue();
+      if (track.type === 'track') {
+        spotify.checkSaved([track.uri]).then((m) => {
+          for (const [u, v] of Object.entries(m)) state.liked.set(u, v);
+          events.emit('playback:state', { isPlaying: state.playback.isPlaying, track });
+        });
       }
     }
+  }
 
-    // If no preview URL or playback failed, run dynamic procedural synth
-    this.playSynthesizer();
-    events.emit('playback:state', { isPlaying: true, track });
+  _fromSdk(s) {
+    if (!s) return;
+    const p = state.playback;
+    const t = s.track_window?.current_track;
+    p.isPlaying = !s.paused;
+    p.shuffle = s.shuffle;
+    p.repeat = REPEAT[s.repeat_mode] || 'off';
+    p.contextUri = s.context?.uri || null;
+    p.activeDeviceId = p.deviceId;
+    this._setPosition(s.position);
+    if (t) this._applyTrack(normalizeTrack(t));
+    events.emit('playback:state', { isPlaying: p.isPlaying, track: p.currentTrack });
+  }
+
+  async poll() {
+    try {
+      const s = await spotify.playerState();
+      if (!s) return;
+      const p = state.playback;
+      p.isPlaying = !!s.is_playing;
+      p.shuffle = !!s.shuffle_state;
+      p.repeat = s.repeat_state || 'off';
+      p.contextUri = s.context?.uri || null;
+      if (s.device) {
+        p.activeDeviceId = s.device.id;
+        if (typeof s.device.volume_percent === 'number' && !this.volTimer) {
+          p.volume = s.device.volume_percent / 100;
+          events.emit('playback:volume', { volume: p.volume, isMuted: p.isMuted });
+        }
+      }
+      this._setPosition(s.progress_ms || 0);
+      if (s.item) this._applyTrack(normalizeTrack(s.item));
+      events.emit('playback:state', { isPlaying: p.isPlaying, track: p.currentTrack });
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return; // surfaced elsewhere
+      console.debug('poll failed', e);
+    }
+  }
+
+  async refreshQueue() {
+    try {
+      const q = await spotify.queueInfo();
+      state.queue.current = normalizeTrack(q.currently_playing);
+      state.queue.next = (q.queue || []).map(normalizeTrack).filter(Boolean);
+      events.emit('queue:changed');
+    } catch {
+      /* queue is optional */
+    }
+  }
+
+  // ---------- Commands ----------
+  async command(fn) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e.status === 404 && state.playback.deviceId) {
+        try {
+          await spotify.transfer(state.playback.deviceId, false);
+          state.playback.activeDeviceId = state.playback.deviceId;
+          await sleep(700);
+          return await fn();
+        } catch (e2) {
+          e = e2;
+        }
+      }
+      if (e.status === 403) toast(`Spotify refused this action: ${e.message}`, 'error');
+      else if (e.status === 404) toast('No active Spotify device. Open the device menu and pick "Spotifast Web".', 'error');
+      else toast(`Playback error: ${e.message}`, 'error');
+      throw e;
+    }
+  }
+
+  async _afterCommand() {
+    await sleep(400);
+    await this.poll();
+  }
+
+  playContext(contextUri, offsetUri) {
+    spotify.activateElement();
+    return this.command(() => spotify.play({ contextUri, offset: offsetUri })).then(() => this._afterCommand());
+  }
+
+  playUris(uris, index = 0) {
+    spotify.activateElement();
+    const window_ = uris.slice(index, index + 100);
+    return this.command(() => spotify.play({ uris: window_ })).then(() => this._afterCommand());
+  }
+
+  playTrack(track) {
+    return this.playUris([track.uri]);
   }
 
   pause() {
     state.playback.isPlaying = false;
-    this.audioElement.pause();
-    this.stopSynth();
     events.emit('playback:state', { isPlaying: false, track: state.playback.currentTrack });
+    return this.command(() => spotify.pause()).then(() => this._afterCommand()).catch(() => {});
   }
 
   resume() {
-    this._ensureContext();
+    spotify.activateElement();
     state.playback.isPlaying = true;
-    if (this.audioElement.src && !this.isSynthPlaying) {
-      this.audioElement.play().catch(() => this.playSynthesizer());
-    } else {
-      this.playSynthesizer();
-    }
+    this._setPosition(state.playback.positionMs);
     events.emit('playback:state', { isPlaying: true, track: state.playback.currentTrack });
+    return this.command(() => spotify.play()).then(() => this._afterCommand()).catch(() => {});
   }
 
-  seek(positionMs) {
-    state.playback.positionMs = positionMs;
-    if (this.audioElement.src && !this.isSynthPlaying) {
-      this.audioElement.currentTime = positionMs / 1000;
+  toggle() {
+    return state.playback.isPlaying ? this.pause() : this.resume();
+  }
+
+  next() {
+    return this.command(() => spotify.next()).then(() => this._afterCommand()).catch(() => {});
+  }
+
+  previous() {
+    if (state.playback.positionMs > 3000) return this.seek(0);
+    return this.command(() => spotify.previous()).then(() => this._afterCommand()).catch(() => {});
+  }
+
+  seek(ms) {
+    this._setPosition(ms);
+    events.emit('playback:progress', { positionMs: ms, durationMs: state.playback.durationMs });
+    return this.command(() => spotify.seek(ms)).catch(() => {});
+  }
+
+  setVolume(volume) {
+    volume = Math.max(0, Math.min(1, volume));
+    state.playback.volume = volume;
+    if (volume > 0) state.playback.isMuted = false;
+    events.emit('playback:volume', { volume, isMuted: state.playback.isMuted });
+    clearTimeout(this.volTimer);
+    this.volTimer = setTimeout(() => {
+      this.volTimer = null;
+      spotify.setVolume(volume * 100).catch(() => {});
+    }, 150);
+  }
+
+  setMuted(muted) {
+    if (muted) {
+      this.preMuteVolume = state.playback.volume || 0.8;
+      state.playback.isMuted = true;
+      state.playback.volume = 0;
+      spotify.setVolume(0).catch(() => {});
+    } else {
+      state.playback.isMuted = false;
+      this.setVolume(this.preMuteVolume);
     }
-    events.emit('playback:progress', {
-      positionMs: state.playback.positionMs,
-      durationMs: state.playback.durationMs
-    });
+    events.emit('playback:volume', { volume: state.playback.volume, isMuted: muted });
   }
 
-  // Generative Synth to ensure visualizers and audio work even without MP3s
-  playSynthesizer() {
-    this._ensureContext();
-    this.isSynthPlaying = true;
-
-    const chords = [
-      [130.81, 164.81, 196.00, 246.94], // Cmaj7
-      [110.00, 130.81, 164.81, 196.00], // Am7
-      [87.31, 110.00, 130.81, 174.61],  // Fmaj7
-      [98.00, 123.47, 146.83, 196.00],  // G7
-    ];
-    let step = 0;
-
-    const playChordStep = () => {
-      if (!this.isSynthPlaying || !this.ctx) return;
-
-      const chord = chords[Math.floor(step / 4) % chords.length];
-      const root = chord[0] * 0.5; // Deep sub bass
-
-      // Bass note
-      this._triggerSynthVoice(root, 0.45, 0.7, 'triangle');
-
-      // Arpeggiated melody note
-      const melNote = chord[step % chord.length] * (step % 2 === 0 ? 1 : 2);
-      this._triggerSynthVoice(melNote, 0.2, 0.35, 'sawtooth');
-
-      // Soft noise / shaker for highs
-      this._triggerNoiseVoice(0.08, 0.05);
-
-      step++;
-      state.playback.positionMs += 500;
-      if (state.playback.positionMs >= state.playback.durationMs) {
-        state.playback.positionMs = 0;
-        events.emit('playback:ended');
-      } else {
-        events.emit('playback:progress', {
-          positionMs: state.playback.positionMs,
-          durationMs: state.playback.durationMs
-        });
-      }
-    };
-
-    playChordStep();
-    this.synthInterval = setInterval(playChordStep, 500);
+  toggleShuffle() {
+    const on = !state.playback.shuffle;
+    state.playback.shuffle = on;
+    events.emit('playback:state', { isPlaying: state.playback.isPlaying, track: state.playback.currentTrack });
+    return this.command(() => spotify.setShuffle(on)).catch(() => {});
   }
 
-  _triggerSynthVoice(freq, gainVal, dur, type = 'sine') {
-    if (!this.ctx || !this.preampGain) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-
-    gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + dur);
-
-    osc.connect(gain);
-    gain.connect(this.preampGain);
-
-    osc.start();
-    osc.stop(this.ctx.currentTime + dur);
+  cycleRepeat() {
+    const order = ['off', 'context', 'track'];
+    const nextMode = order[(order.indexOf(state.playback.repeat) + 1) % 3];
+    state.playback.repeat = nextMode;
+    events.emit('playback:state', { isPlaying: state.playback.isPlaying, track: state.playback.currentTrack });
+    return this.command(() => spotify.setRepeat(nextMode)).catch(() => {});
   }
 
-  _triggerNoiseVoice(gainVal, dur) {
-    if (!this.ctx || !this.preampGain) return;
-    const bufferSize = this.ctx.sampleRate * dur;
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+  async toggleLike(track = state.playback.currentTrack) {
+    if (!track || track.type !== 'track') return;
+    const now = !state.liked.get(track.uri);
+    try {
+      await spotify.setSaved(track.uri, now);
+      toast(now ? 'Added to Liked Songs' : 'Removed from Liked Songs', 'info', 2500);
+    } catch (e) {
+      toast(`Could not update Liked Songs: ${e.message}`, 'error');
     }
-
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 6000;
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + dur);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.preampGain);
-
-    noise.start();
+    events.emit('playback:state', { isPlaying: state.playback.isPlaying, track: state.playback.currentTrack });
+    events.emit('liked:changed', { uri: track.uri, liked: state.liked.get(track.uri) });
   }
 
-  stopSynth() {
-    this.isSynthPlaying = false;
-    if (this.synthInterval) {
-      clearInterval(this.synthInterval);
-      this.synthInterval = null;
-    }
-  }
-
+  // ---------- Visualizer feed ----------
+  // Spotify streams are DRM protected, so browsers cannot read the real audio samples.
+  // The visualizers are driven by a beat-synchronised animation while music plays.
   getFrequencyData() {
-    if (!this.analyser) {
-      return new Uint8Array(256);
+    const out = new Uint8Array(256);
+    if (!state.playback.isPlaying) return out;
+    const t = performance.now() / 1000;
+    const beat = Math.pow(0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 2.1), 3);
+    for (let i = 0; i < out.length; i++) {
+      const shape = Math.exp(-i / 70);
+      const wob = 0.55 + 0.45 * Math.sin(t * (1.3 + (i % 7) * 0.37) + i * 0.9);
+      const v = shape * (0.35 + 0.65 * beat * (i < 24 ? 1 : 0.6)) * wob + Math.random() * 0.06 * shape;
+      out[i] = Math.max(0, Math.min(255, v * 255 * 1.15));
     }
-    const data = new Uint8Array(this.analyser.frequencyBinCount);
-    this.analyser.getByteFrequencyData(data);
-    return data;
+    return out;
   }
 
   getTimeDomainData() {
-    if (!this.analyser) {
-      const arr = new Uint8Array(256);
-      arr.fill(128);
-      return arr;
+    const out = new Uint8Array(512);
+    out.fill(128);
+    if (!state.playback.isPlaying) return out;
+    const t = performance.now() / 1000;
+    for (let i = 0; i < out.length; i++) {
+      const x = i / out.length;
+      const v =
+        Math.sin(x * 18 + t * 6) * 0.45 +
+        Math.sin(x * 47 - t * 9) * 0.25 +
+        Math.sin(x * 5 + t * 2.2) * 0.2;
+      out[i] = 128 + v * 80;
     }
-    const data = new Uint8Array(this.analyser.fftSize);
-    this.analyser.getByteTimeDomainData(data);
-    return data;
+    return out;
   }
 }
 
-export const audio = new AudioEngine();
+export const audio = new PlaybackController();

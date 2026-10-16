@@ -14,6 +14,29 @@
 </head>
 <body class="theme-dark">
 
+  <!-- Sign-in gate: shown until a Spotify account is connected -->
+  <div id="login-gate" class="hidden">
+    <div class="gate-card">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="#1ed760"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+      <h1>Spotifast Web</h1>
+      <p class="gate-sub">Sign in with your Spotify account to load your playlists, albums and play your music. (Playback needs Spotify Premium.)</p>
+      <div id="gate-error" class="gate-error hidden"></div>
+      <button id="gate-signin" class="settings-btn btn-primary gate-btn">Sign in with Spotify</button>
+      <details class="gate-details">
+        <summary>Use your own Spotify app (needed if you get a 403 / "user not registered" error)</summary>
+        <ol>
+          <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and create an app. Tick <b>Web API</b> and <b>Web Playback SDK</b>.</li>
+          <li>Add this <b>Redirect URI</b>: <input id="gate-redirect" class="settings-input" readonly onclick="this.select()" /></li>
+          <li>Under <b>User management</b> add the email of your Spotify account.</li>
+          <li>Paste the app's <b>Client ID</b> here: <input id="gate-client-id" class="settings-input" /></li>
+          <li>Click <b>Sign in with Spotify</b>.</li>
+        </ol>
+      </details>
+    </div>
+  </div>
+  <div id="toasts"></div>
+  <div id="devices-popover" class="hidden"></div>
+
   <div id="app-shell">
 
     <!-- Top Navigation Bar -->
@@ -36,7 +59,7 @@
       <div class="topbar-right">
         <div class="device-badge" id="topbar-device-badge" title="Active Playback Device">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
-          <span id="topbar-device-name">Spotifast Web</span>
+          <span id="topbar-device-name">Select device</span>
         </div>
 
         <button class="topbar-btn" id="topbar-btn-winamp" title="Toggle Winamp Mini Player (Ctrl+M)">
@@ -54,7 +77,7 @@
         </button>
 
         <div class="avatar-badge" id="topbar-avatar" title="Account / Profile">
-          <img src="https://picsum.photos/seed/spotifast1/300/300" alt="Avatar" />
+          <img src="" alt="Avatar" />
         </div>
       </div>
     </header>
@@ -112,11 +135,11 @@
       <!-- Left: Currently Playing Info -->
       <div class="player-left">
         <div class="player-cover">
-          <img id="player-cover-img" src="assets/skin/main.png" alt="Album Cover" />
+          <img id="player-cover-img" src="" alt="Album Cover" />
         </div>
         <div class="player-track-info">
-          <span class="player-track-name" id="player-track-name">Rosewood</span>
-          <span class="player-track-artist" id="player-track-artist">Bonobo</span>
+          <span class="player-track-name" id="player-track-name">Nothing playing</span>
+          <span class="player-track-artist" id="player-track-artist"></span>
         </div>
         <button class="action-btn-icon" id="player-btn-like" title="Save to Liked Songs">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
@@ -146,7 +169,7 @@
         <div class="player-playback-bar">
           <span class="time-stamp" id="player-time-current">0:00</span>
           <input type="range" id="player-scrubber" class="player-scrubber" min="0" max="100" value="0" step="0.1" />
-          <span class="time-stamp" id="player-time-total">3:00</span>
+          <span class="time-stamp" id="player-time-total">0:00</span>
         </div>
       </div>
 
@@ -235,7 +258,7 @@
     </div>
 
     <!-- Winamp Equalizer Window (275x116px) -->
-    <div id="winamp-eq" class="winamp-window">
+    <div id="winamp-eq" class="winamp-window hidden">
       <div class="winamp-titlebar">
         <button class="winamp-win-btn" id="winamp-eq-close" title="Close EQ"></button>
       </div>
@@ -272,7 +295,7 @@
     <div id="winamp-playlist" class="winamp-window">
       <div class="winamp-playlist-header">
         <span>SPOTIFAST PLAYLIST</span>
-        <span id="winamp-pl-count">20 tracks</span>
+        <span id="winamp-pl-count">0 tracks</span>
       </div>
       <div id="winamp-playlist-items">
         <!-- Rendered dynamically -->
