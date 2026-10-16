@@ -102,6 +102,40 @@ function errorPanel(e) {
     </div></div>`;
 }
 
+export const lyricsCache = new Map();
+
+export async function fetchLyrics(track) {
+  if (!track || !track.name) return null;
+  if (lyricsCache.has(track.uri)) return lyricsCache.get(track.uri);
+  const params = new URLSearchParams({
+    track_name: track.name,
+    artist_name: track.artists?.[0]?.name || '',
+    album_name: track.album?.name || '',
+    duration: Math.round((track.duration_ms || 0) / 1000),
+  });
+  let result = null;
+  try {
+    const res = await fetch(`https://lrclib.net/api/get?${params}`);
+    if (res.ok) {
+      const d = await res.json();
+      if (d.syncedLyrics) {
+        const lines = [];
+        for (const raw of d.syncedLyrics.split('\n')) {
+          const m = raw.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/);
+          if (m) lines.push({ time: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: m[3] });
+        }
+        result = { synced: true, lines };
+      } else if (d.plainLyrics) {
+        result = { synced: false, lines: d.plainLyrics.split('\n').map((text) => ({ time: 0, text })) };
+      }
+    }
+  } catch {
+    /* offline lyrics service */
+  }
+  lyricsCache.set(track.uri, result);
+  return result;
+}
+
 export class ViewManager {
   constructor() {
     this.container = null;
@@ -109,7 +143,7 @@ export class ViewManager {
     this.tables = [];
     this.lyrics = null;
     this.lyricsIdx = -1;
-    this.lyricsCache = new Map();
+    this.lyricsCache = lyricsCache;
   }
 
   attach(container) {
@@ -498,40 +532,6 @@ export class ViewManager {
         <h2 class="section-title" style="margin-top:32px">Next up</h2>${state.queue.next.length ? state.queue.next.slice(0, 50).map(row).join('') : '<p class="empty-msg">The queue is empty.</p>'}</div>`,
     };
   }
-
-export const lyricsCache = new Map();
-
-export async function fetchLyrics(track) {
-  if (!track || !track.name) return null;
-  if (lyricsCache.has(track.uri)) return lyricsCache.get(track.uri);
-  const params = new URLSearchParams({
-    track_name: track.name,
-    artist_name: track.artists?.[0]?.name || '',
-    album_name: track.album?.name || '',
-    duration: Math.round((track.duration_ms || 0) / 1000),
-  });
-  let result = null;
-  try {
-    const res = await fetch(`https://lrclib.net/api/get?${params}`);
-    if (res.ok) {
-      const d = await res.json();
-      if (d.syncedLyrics) {
-        const lines = [];
-        for (const raw of d.syncedLyrics.split('\n')) {
-          const m = raw.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/);
-          if (m) lines.push({ time: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: m[3] });
-        }
-        result = { synced: true, lines };
-      } else if (d.plainLyrics) {
-        result = { synced: false, lines: d.plainLyrics.split('\n').map((text) => ({ time: 0, text })) };
-      }
-    }
-  } catch {
-    /* offline lyrics service */
-  }
-  lyricsCache.set(track.uri, result);
-  return result;
-}
 
   async fetchLyrics(track) {
     return fetchLyrics(track);
