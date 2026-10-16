@@ -1,0 +1,648 @@
+/* Spotifast Web - Verci Floating & Lock Screen Lyrics Styling */
+/* Inspired by https://www.verci.xyz/ */
+
+:root {
+  --verci-highlight: #fb6e90;
+  --verci-glow: rgba(251, 110, 144, 0.55);
+  --verci-dim: rgba(255, 255, 255, 0.32);
+  --verci-aura: radial-gradient(circle at 50% 20%, rgba(251, 110, 144, 0.22) 0%, rgba(10, 10, 14, 0) 70%);
+}
+
+/* Floating Window Container */
+#verci-container {
+  position: fixed;
+  top: 76px;
+  right: 32px;
+  width: 440px;
+  height: 560px;
+  min-width: 320px;
+  min-height: 380px;
+  max-width: 90vw;
+  max-height: 85vh;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: rgba(14, 14, 18, 0.88);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 1px rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  resize: both;
+  user-select: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
+}
+
+#verci-container.hidden {
+  display: none !important;
+}
+
+#verci-container.verci-dragging {
+  cursor: grabbing !important;
+  user-select: none;
+  opacity: 0.95;
+  transition: none !important;
+}
+
+/* Ambient Palette Glow Aura */
+.verci-ambient-aura {
+  position: absolute;
+  inset: 0;
+  background: var(--verci-aura);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.9;
+  transition: background 0.8s ease;
+}
+
+/* Window Titlebar */
+.verci-titlebar {
+  position: relative;
+  z-index: 2;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.02);
+  cursor: grab;
+}
+
+.verci-titlebar:active {
+  cursor: grabbing;
+}
+
+.verci-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.verci-mark-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.verci-brand-text {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.verci-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.verci-select {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #e4e4e7;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  outline: none;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.verci-select:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.verci-select option {
+  background: #18181b;
+  color: #ffffff;
+}
+
+.verci-tool-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.65);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.verci-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.verci-btn-close:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+}
+
+/* Track Banner */
+.verci-track-banner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: rgba(0, 0, 0, 0.25);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.verci-track-cover {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.verci-track-meta {
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.verci-track-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-track-artist {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Viewport & Lyrics Canvas */
+.verci-viewport {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 30px 20px;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+.verci-viewport::-webkit-scrollbar {
+  width: 5px;
+}
+
+.verci-viewport::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+}
+
+/* Lyrics Stack */
+.verci-lyrics-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  padding-bottom: 60px;
+}
+
+/* Individual Lyric Line */
+.verci-line {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  color: var(--verci-dim);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease, filter 0.3s ease;
+  transform-origin: left center;
+}
+
+.verci-line:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.verci-line.active {
+  color: #ffffff;
+  opacity: 1;
+}
+
+/* Word-by-Word synchronized spans */
+.verci-word {
+  display: inline-block;
+  color: var(--verci-dim);
+  transition: color 0.18s ease, text-shadow 0.22s ease, transform 0.2s ease;
+  padding: 1px 2px;
+  border-radius: 4px;
+  position: relative;
+}
+
+.verci-word.lit {
+  color: var(--verci-highlight);
+  text-shadow: 0 0 14px var(--verci-glow);
+  font-weight: 800;
+}
+
+.verci-word.current {
+  color: #ffffff;
+  text-shadow: 0 0 16px var(--verci-highlight), 0 0 32px var(--verci-glow);
+  transform: scale(1.06);
+  font-weight: 900;
+}
+
+/* Pop-in Emoji / SF Symbol Icon Badge */
+.verci-icon {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 0.88em;
+  transform: scale(0.92);
+  vertical-align: middle;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.verci-word.lit .verci-icon {
+  transform: scale(1.18);
+  filter: drop-shadow(0 0 8px var(--verci-glow));
+}
+
+/* ==========================================================
+   STYLE 1: SHIP (Drifting 3D Perspective Wall)
+   ========================================================== */
+.verci-lyrics-stack.style-ship {
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+
+.style-ship .verci-line {
+  transform-origin: 50% 50%;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+}
+
+.style-ship .verci-line.past {
+  transform: translateZ(-45px) rotateX(12deg) translateY(-8px);
+  opacity: 0.26;
+}
+
+.style-ship .verci-line.active {
+  transform: translateZ(45px) rotateX(0deg) scale(1.08);
+  opacity: 1;
+}
+
+.style-ship .verci-line.future {
+  transform: translateZ(-35px) rotateX(-10deg) translateY(8px);
+  opacity: 0.34;
+}
+
+/* ==========================================================
+   STYLE 2: FISHEYE (Convex Lens Shader effect)
+   ========================================================== */
+.verci-lyrics-stack.style-fisheye {
+  perspective: 750px;
+}
+
+.style-fisheye .verci-line {
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), filter 0.3s ease, opacity 0.3s ease;
+}
+
+.style-fisheye .verci-line.active {
+  transform: scale(1.26);
+  opacity: 1;
+  filter: drop-shadow(0 0 16px var(--verci-glow));
+}
+
+.style-fisheye .verci-line.near-active {
+  transform: scale(0.95);
+  opacity: 0.55;
+  filter: blur(0.4px);
+}
+
+.style-fisheye .verci-line.far-active {
+  transform: scale(0.82);
+  opacity: 0.2;
+  filter: blur(1.5px);
+}
+
+/* ==========================================================
+   STYLE 3: VISUAL (Standard high-clarity + popping icons)
+   ========================================================== */
+.style-visual .verci-line {
+  font-size: 21px;
+}
+
+.style-visual .verci-line.active {
+  transform: scale(1.05);
+}
+
+/* ==========================================================
+   STYLE 4: FISHEYE VISUAL (Convex Lens + Icons)
+   ========================================================== */
+.verci-lyrics-stack.style-fisheye-visual {
+  perspective: 750px;
+}
+
+.style-fisheye-visual .verci-line {
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), filter 0.3s ease, opacity 0.3s ease;
+}
+
+.style-fisheye-visual .verci-line.active {
+  transform: scale(1.26);
+  opacity: 1;
+  filter: drop-shadow(0 0 16px var(--verci-glow));
+}
+
+.style-fisheye-visual .verci-line.near-active {
+  transform: scale(0.95);
+  opacity: 0.55;
+  filter: blur(0.4px);
+}
+
+.style-fisheye-visual .verci-line.far-active {
+  transform: scale(0.82);
+  opacity: 0.2;
+  filter: blur(1.5px);
+}
+
+/* ==========================================================
+   MINIMIZED MODE
+   ========================================================== */
+#verci-container.verci-minimized {
+  height: 98px !important;
+  min-height: 98px !important;
+  resize: none;
+}
+
+#verci-container.verci-minimized .verci-viewport {
+  padding: 6px 16px;
+  overflow: hidden;
+}
+
+#verci-container.verci-minimized .verci-lyrics-stack {
+  gap: 0;
+  padding-bottom: 0;
+}
+
+#verci-container.verci-minimized .verci-line:not(.active) {
+  display: none;
+}
+
+#verci-container.verci-minimized .verci-line.active {
+  font-size: 16px;
+  transform: none !important;
+}
+
+/* ==========================================================
+   IMMERSIVE LOCK SCREEN / STANDBY MODE
+   ========================================================== */
+.verci-lockscreen-hud,
+.verci-lockscreen-media {
+  display: none;
+}
+
+#verci-container.verci-lockscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: radial-gradient(circle at 50% 30%, rgba(20, 20, 28, 0.95) 0%, rgba(5, 5, 8, 0.99) 100%) !important;
+  z-index: 99999 !important;
+  resize: none !important;
+}
+
+#verci-container.verci-lockscreen .verci-track-banner {
+  display: none;
+}
+
+#verci-container.verci-lockscreen .verci-lockscreen-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 36px;
+  z-index: 2;
+  gap: 4px;
+}
+
+.verci-lock-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.6);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.verci-lock-clock {
+  font-size: 78px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  margin-top: 6px;
+}
+
+.verci-lock-date {
+  font-size: 18px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+#verci-container.verci-lockscreen .verci-viewport {
+  padding: 40px 10%;
+}
+
+#verci-container.verci-lockscreen .verci-line {
+  font-size: 34px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+#verci-container.verci-lockscreen .verci-lockscreen-media {
+  display: block;
+  position: relative;
+  z-index: 2;
+  padding: 16px 24px 24px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+}
+
+.verci-lock-media-inner {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 12px 18px;
+  backdrop-filter: blur(20px);
+}
+
+.verci-lock-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.verci-lock-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.verci-lock-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-lock-artist {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-lock-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.verci-media-btn {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.verci-media-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  transform: scale(1.08);
+}
+
+.verci-media-play {
+  background: #ffffff;
+  color: #000000;
+}
+
+.verci-media-play:hover {
+  background: #ffffff;
+  transform: scale(1.1);
+}
+
+.verci-lock-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 140px;
+}
+
+.verci-lock-time {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.verci-lock-scrubber {
+  flex: 1;
+  height: 4px;
+  accent-color: var(--verci-highlight);
+  cursor: pointer;
+}
+
+.verci-btn-exit-lock {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 20px;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+
+.verci-btn-exit-lock:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Loading & Empty states */
+.verci-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  gap: 14px;
+}
+
+.verci-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: var(--verci-highlight);
+  border-radius: 50%;
+  animation: verci-spin 0.8s linear infinite;
+}
+
+@keyframes verci-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.verci-loading-text {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 500;
+}
+
+.verci-empty-message {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 40px 20px;
+}

@@ -499,35 +499,42 @@ export class ViewManager {
     };
   }
 
-  async fetchLyrics(track) {
-    if (this.lyricsCache.has(track.uri)) return this.lyricsCache.get(track.uri);
-    const params = new URLSearchParams({
-      track_name: track.name,
-      artist_name: track.artists?.[0]?.name || '',
-      album_name: track.album?.name || '',
-      duration: Math.round((track.duration_ms || 0) / 1000),
-    });
-    let result = null;
-    try {
-      const res = await fetch(`https://lrclib.net/api/get?${params}`);
-      if (res.ok) {
-        const d = await res.json();
-        if (d.syncedLyrics) {
-          const lines = [];
-          for (const raw of d.syncedLyrics.split('\n')) {
-            const m = raw.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/);
-            if (m) lines.push({ time: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: m[3] });
-          }
-          result = { synced: true, lines };
-        } else if (d.plainLyrics) {
-          result = { synced: false, lines: d.plainLyrics.split('\n').map((text) => ({ time: 0, text })) };
+export const lyricsCache = new Map();
+
+export async function fetchLyrics(track) {
+  if (!track || !track.name) return null;
+  if (lyricsCache.has(track.uri)) return lyricsCache.get(track.uri);
+  const params = new URLSearchParams({
+    track_name: track.name,
+    artist_name: track.artists?.[0]?.name || '',
+    album_name: track.album?.name || '',
+    duration: Math.round((track.duration_ms || 0) / 1000),
+  });
+  let result = null;
+  try {
+    const res = await fetch(`https://lrclib.net/api/get?${params}`);
+    if (res.ok) {
+      const d = await res.json();
+      if (d.syncedLyrics) {
+        const lines = [];
+        for (const raw of d.syncedLyrics.split('\n')) {
+          const m = raw.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/);
+          if (m) lines.push({ time: (parseInt(m[1], 10) * 60 + parseFloat(m[2])) * 1000, text: m[3] });
         }
+        result = { synced: true, lines };
+      } else if (d.plainLyrics) {
+        result = { synced: false, lines: d.plainLyrics.split('\n').map((text) => ({ time: 0, text })) };
       }
-    } catch {
-      /* offline lyrics service */
     }
-    this.lyricsCache.set(track.uri, result);
-    return result;
+  } catch {
+    /* offline lyrics service */
+  }
+  lyricsCache.set(track.uri, result);
+  return result;
+}
+
+  async fetchLyrics(track) {
+    return fetchLyrics(track);
   }
 
   async lyricsView() {
@@ -605,8 +612,21 @@ export class ViewManager {
           <div class="settings-row"><div><strong>Accent colour</strong></div><input type="color" id="setting-accent" value="${esc(s.accentColor)}" /></div>
           <div class="settings-row"><div><strong>Player bar visualiser</strong></div>
             <select id="setting-bar-vis" class="settings-select"><option value="spectrum" ${s.playerBarVis === 'spectrum' ? 'selected' : ''}>Spectrum</option><option value="waveform" ${s.playerBarVis === 'waveform' ? 'selected' : ''}>Waveform</option><option value="off" ${s.playerBarVis === 'off' ? 'selected' : ''}>Off</option></select></div>
-          <div class="settings-row"><div><strong>Winamp scale</strong></div>
-            <select id="setting-winamp-scale" class="settings-select">${[1, 2, 3].map((n) => `<option value="${n}" ${s.winampScale === n ? 'selected' : ''}>${n}x</option>`).join('')}</select></div>
+          <div class="settings-row"><div><strong>Verci lyrics style</strong></div>
+            <select id="setting-verci-style" class="settings-select">
+              <option value="visual" ${s.verciStyle === 'visual' ? 'selected' : ''}>Visual (SF/Emoji)</option>
+              <option value="ship" ${s.verciStyle === 'ship' ? 'selected' : ''}>Ship (3D Stack)</option>
+              <option value="fisheye" ${s.verciStyle === 'fisheye' ? 'selected' : ''}>Fisheye (Lens)</option>
+              <option value="fisheye-visual" ${s.verciStyle === 'fisheye-visual' ? 'selected' : ''}>Fisheye Visual</option>
+            </select></div>
+          <div class="settings-row"><div><strong>Verci color palette</strong></div>
+            <select id="setting-verci-palette" class="settings-select">
+              <option value="auto" ${s.verciPalette === 'auto' ? 'selected' : ''}>Auto Sync (Album Art)</option>
+              <option value="verci" ${s.verciPalette === 'verci' ? 'selected' : ''}>Verci Signature Pink</option>
+              <option value="cyan" ${s.verciPalette === 'cyan' ? 'selected' : ''}>Neon Cyan</option>
+              <option value="amber" ${s.verciPalette === 'amber' ? 'selected' : ''}>Sunset Amber</option>
+              <option value="violet" ${s.verciPalette === 'violet' ? 'selected' : ''}>Cyber Violet</option>
+            </select></div>
         </div>
 
         <div class="settings-group">
@@ -615,7 +635,7 @@ export class ViewManager {
             <tr><td><code>Space</code></td><td>Play / Pause</td></tr>
             <tr><td><code>Ctrl+→</code> / <code>Ctrl+←</code></td><td>Next / Previous</td></tr>
             <tr><td><code>Ctrl+↑</code> / <code>Ctrl+↓</code></td><td>Volume</td></tr>
-            <tr><td><code>Ctrl+M</code></td><td>Winamp mini player</td></tr>
+            <tr><td><code>Ctrl+M</code></td><td>Verci floating lyrics</td></tr>
             <tr><td><code>V</code></td><td>MilkDrop visualiser</td></tr>
             <tr><td><code>L</code></td><td>Lyrics</td></tr>
             <tr><td><code>Q</code></td><td>Queue</td></tr>
@@ -646,7 +666,16 @@ export class ViewManager {
           s.playerBarVis = e.target.value;
           saveSettings();
         };
-        $('setting-winamp-scale').onchange = (e) => events.emit('winamp:scale', +e.target.value);
+        $('setting-verci-style').onchange = (e) => {
+          s.verciStyle = e.target.value;
+          saveSettings();
+          events.emit('verci:style', s.verciStyle);
+        };
+        $('setting-verci-palette').onchange = (e) => {
+          s.verciPalette = e.target.value;
+          saveSettings();
+          events.emit('verci:palette', s.verciPalette);
+        };
         this.loadDevices($('devices-list'));
       },
     };

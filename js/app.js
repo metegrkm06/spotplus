@@ -5,7 +5,7 @@ import { spotify, DEFAULT_CLIENT_ID } from './spotify-api.js';
 import { audio } from './audio-engine.js';
 import { visualizer } from './visualizer.js';
 import { milkdrop } from './milkdrop.js';
-import { winamp } from './winamp.js';
+import { verci } from './verci.js';
 import { views, esc, pickImage, formatDuration } from './views.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +28,7 @@ class App {
     document.documentElement.style.setProperty('--color-accent', state.settings.accentColor);
 
     views.attach($('main-viewport'));
-    winamp.attach($('winamp-container'));
+    verci.attach($('verci-container'));
     milkdrop.attach($('milkdrop-container'), $('milkdrop-canvas'));
     const barCanvas = $('playerbar-vis-canvas');
     if (barCanvas) {
@@ -221,7 +221,7 @@ class App {
       }, 350);
     });
 
-    $('topbar-btn-winamp').addEventListener('click', () => winamp.toggle());
+    $('topbar-btn-verci')?.addEventListener('click', () => verci.toggle());
     $('topbar-btn-milkdrop').addEventListener('click', () => milkdrop.toggle());
     $('topbar-btn-settings').addEventListener('click', () => navigateTo('settings'));
     $('topbar-avatar').addEventListener('click', () => navigateTo('settings'));
@@ -268,7 +268,7 @@ class App {
 
     $('player-btn-lyrics').addEventListener('click', () => (state.currentPage.type === 'lyrics' ? navigateBack() : navigateTo('lyrics')));
     $('player-btn-queue').addEventListener('click', () => (state.currentPage.type === 'queue' ? navigateBack() : navigateTo('queue')));
-    $('player-btn-miniplayer').addEventListener('click', () => winamp.toggle());
+    $('player-btn-verci')?.addEventListener('click', () => verci.toggle());
     $('player-btn-visualizer').addEventListener('click', () => milkdrop.toggle());
 
     $('player-track-name').addEventListener('click', () => {
@@ -335,8 +335,8 @@ class App {
     events.on('playback:volume', ({ volume, isMuted }) => {
       $('player-vol-slider').value = isMuted ? 0 : volume;
     });
-    events.on('queue:changed', () => winamp.renderPlaylist());
-    events.on('winamp:scale', (s) => winamp.applyScale(s));
+    events.on('verci:style', (s) => verci.applyStyle(s));
+    events.on('verci:palette', (p) => verci.applyPalette(p));
     events.on('auth:changed', () => {
       if (state.auth.status === 'disconnected') {
         audio.stop();
@@ -401,7 +401,7 @@ class App {
         audio.setVolume(state.playback.volume - 0.05);
       } else if (mod && e.key.toLowerCase() === 'm') {
         e.preventDefault();
-        winamp.toggle();
+        verci.toggle();
       } else if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         $('topbar-search-input').focus();
@@ -416,7 +416,7 @@ class App {
         state.currentPage.type === 'queue' ? navigateBack() : navigateTo('queue');
       } else if (e.key === 'Escape') {
         if (state.ui.milkdropOpen) milkdrop.close();
-        else if (state.ui.miniPlayerOpen) winamp.close();
+        else if (state.ui.verciOpen) verci.close();
       }
     });
   }
