@@ -32,7 +32,7 @@ export const VERCI_ICONS = {
 
 const VERCI_PALETTES = {
   verci: {
-    name: 'Verci Signature',
+    name: 'Lyrics++ Signature',
     highlight: '#fb6e90',
     glow: 'rgba(251, 110, 144, 0.55)',
     dim: 'rgba(255, 255, 255, 0.32)',
@@ -69,7 +69,7 @@ export class VerciLyricsPlayer {
     this.currentTrackUri = null;
     this.activeLineIdx = -1;
     this.activeWordIdx = -1;
-    this.style = state.settings.verciStyle || 'visual'; // 'ship' | 'fisheye' | 'visual' | 'fisheye-visual'
+    this.style = state.settings.verciStyle || 'fisheye-v2'; // 'fisheye-v2' | 'visual' | 'ship' | 'fisheye' | 'fisheye-visual'
     this.paletteMode = state.settings.verciPalette || 'auto'; // 'auto' | 'verci' | 'cyan' | 'amber' | 'violet'
     this.extractedPalette = null;
     this.isLockscreen = false;
@@ -259,29 +259,35 @@ export class VerciLyricsPlayer {
       const line = lines[i];
       const nextLine = lines[i + 1];
       const startTime = line.time;
-      let endTime = nextLine ? nextLine.time : (totalDurationMs ? Math.min(startTime + 6000, totalDurationMs) : startTime + 5000);
-      if (endTime - startTime > 9000) endTime = startTime + 7000;
-      const duration = Math.max(600, endTime - startTime);
+      let rawGap = nextLine ? (nextLine.time - startTime) : 4000;
+      if (rawGap <= 0) rawGap = 3500;
 
       const rawWords = line.text.trim().split(/\s+/).filter(Boolean);
       if (!rawWords.length) {
         processed.push({
           index: i,
           time: startTime,
-          endTime,
+          endTime: startTime + rawGap,
           text: '',
           words: [],
         });
         continue;
       }
 
+      // Natural singing tempo: ~260ms - 340ms per word.
+      // Capping singing duration avoids words dragging across long instrumental gaps.
+      const wordCount = rawWords.length;
+      const naturalDuration = Math.max(700, wordCount * 280 + 350);
+      const activeDuration = Math.min(rawGap, naturalDuration);
+      const singingEndTime = startTime + activeDuration;
+
       const totalWeight = rawWords.reduce((acc, w) => acc + Math.max(2, w.length), 0);
       let currentWordStart = startTime;
       const words = rawWords.map((word, wIdx) => {
         const weight = Math.max(2, word.length);
-        const wordDur = Math.round(duration * (weight / totalWeight));
+        const wordDur = Math.round(activeDuration * (weight / totalWeight));
         const wStart = currentWordStart;
-        const wEnd = wIdx === rawWords.length - 1 ? endTime : wStart + wordDur;
+        const wEnd = wIdx === wordCount - 1 ? singingEndTime : wStart + wordDur;
         currentWordStart = wEnd;
 
         const cleanKey = word.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -298,7 +304,8 @@ export class VerciLyricsPlayer {
       processed.push({
         index: i,
         time: startTime,
-        endTime,
+        endTime: startTime + rawGap,
+        singingEndTime,
         text: line.text,
         words,
       });
@@ -310,10 +317,15 @@ export class VerciLyricsPlayer {
   updateProgress(positionMs) {
     if (!this.processedLines.length || !this.lyricsData?.synced) return;
 
+    // Vocal lead offset: browser Web Playback SDK has buffer latency (~250-300ms).
+    // Adding 280ms lead offset ensures lyric highlights directly on vocal articulation.
+    const VOCAL_LEAD_MS = 280;
+    const syncTime = positionMs + VOCAL_LEAD_MS;
+
     // 1. Find active line
     let activeLineIdx = -1;
     for (let i = 0; i < this.processedLines.length; i++) {
-      if (positionMs >= this.processedLines[i].time) {
+      if (syncTime >= this.processedLines[i].time) {
         activeLineIdx = i;
       } else {
         break;
@@ -354,14 +366,14 @@ export class VerciLyricsPlayer {
         const wordEl = wordEls[wIdx];
         if (!wordEl) return;
 
-        const isPast = positionMs >= w.endTime;
-        const isCurrent = positionMs >= w.startTime && positionMs < w.endTime;
+        const isPast = syncTime >= w.endTime;
+        const isCurrent = syncTime >= w.startTime && syncTime < w.endTime;
 
         wordEl.classList.toggle('lit', isPast || isCurrent);
         wordEl.classList.toggle('current', isCurrent);
 
         if (isCurrent) {
-          const wordProgress = Math.min(1, Math.max(0, (positionMs - w.startTime) / Math.max(1, w.endTime - w.startTime)));
+          const wordProgress = Math.min(1, Math.max(0, (syncTime - w.startTime) / Math.max(1, w.endTime - w.startTime)));
           wordEl.style.setProperty('--word-progress', `${Math.round(wordProgress * 100)}%`);
         }
       });
@@ -371,7 +383,9 @@ export class VerciLyricsPlayer {
     const lockScrub = this.container?.querySelector('#verci-lock-scrubber');
     const lockCur = this.container?.querySelector('#verci-lock-time-cur');
     if (lockScrub && lockCur && state.playback.durationMs) {
-      lockScrub.value = (positionMs / state.playback.durationMs) * 100;
+      const pct = (positionMs / state.playback.durationMs) * 100;
+      lockScrub.value = pct;
+      lockScrub.style.setProperty('--lock-seek-percent', `${pct}%`);
       lockCur.textContent = formatDuration(positionMs);
     }
   }
@@ -436,7 +450,7 @@ export class VerciLyricsPlayer {
       <div class="verci-lockscreen-hud">
         <div class="verci-lock-status">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-          <span>Verci Lock Screen</span>
+          <span>Lyrics++ Lock Screen</span>
         </div>
         <div class="verci-lock-clock" id="verci-lock-clock">00:00</div>
         <div class="verci-lock-date" id="verci-lock-date">Today</div>
@@ -458,12 +472,13 @@ export class VerciLyricsPlayer {
             <rect x="11" y="56" width="78" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
             <rect x="11" y="76" width="34" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
           </svg>
-          <span class="verci-brand-text">Verci</span>
+          <span class="verci-brand-text">Lyrics++</span>
         </div>
 
         <!-- Controls: Style Switcher & Palette Switcher -->
         <div class="verci-header-controls">
           <select id="verci-style-select" class="verci-select" title="Display Style">
+            <option value="fisheye-v2">Fisheye V2 (Photo 2)</option>
             <option value="visual">Visual (SF/Emoji)</option>
             <option value="ship">Ship (3D Stack)</option>
             <option value="fisheye">Fisheye (Lens)</option>
@@ -472,7 +487,7 @@ export class VerciLyricsPlayer {
 
           <select id="verci-palette-select" class="verci-select" title="Color Palette">
             <option value="auto">Auto Sync (Album)</option>
-            <option value="verci">Verci Pink</option>
+            <option value="verci">Lyrics++ Pink</option>
             <option value="cyan">Neon Cyan</option>
             <option value="amber">Sunset Amber</option>
             <option value="violet">Cyber Violet</option>

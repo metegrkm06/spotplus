@@ -263,7 +263,11 @@ class App {
       this.dragging = false;
     });
 
-    $('player-vol-slider').addEventListener('input', (e) => audio.setVolume(parseFloat(e.target.value)));
+    $('player-vol-slider').addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      audio.setVolume(val);
+      e.target.style.setProperty('--vol-percent', `${val * 100}%`);
+    });
     $('player-btn-vol').addEventListener('click', () => audio.setMuted(!state.playback.isMuted));
 
     $('player-btn-lyrics').addEventListener('click', () => (state.currentPage.type === 'lyrics' ? navigateBack() : navigateTo('lyrics')));
@@ -333,7 +337,9 @@ class App {
     events.on('playback:track', () => this.updateMeta());
     events.on('playback:progress', () => this.updateProgress());
     events.on('playback:volume', ({ volume, isMuted }) => {
-      $('player-vol-slider').value = isMuted ? 0 : volume;
+      const v = isMuted ? 0 : volume;
+      $('player-vol-slider').value = v;
+      $('player-vol-slider').style.setProperty('--vol-percent', `${v * 100}%`);
     });
     events.on('verci:style', (s) => verci.applyStyle(s));
     events.on('verci:palette', (p) => verci.applyPalette(p));

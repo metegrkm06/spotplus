@@ -1009,10 +1009,16 @@ body {
   -webkit-appearance: none;
   height: 4px;
   border-radius: 2px;
-  background: var(--color-surface-hover);
+  background: linear-gradient(to right, #ffffff 0%, #ffffff var(--seek-before-width, 0%), rgba(255, 255, 255, 0.22) var(--seek-before-width, 0%), rgba(255, 255, 255, 0.22) 100%);
   outline: none;
   cursor: pointer;
   position: relative;
+  transition: height 0.15s ease;
+}
+
+.player-scrubber:hover {
+  height: 6px;
+  background: linear-gradient(to right, var(--color-accent, #1ed760) 0%, var(--color-accent, #1ed760) var(--seek-before-width, 0%), rgba(255, 255, 255, 0.35) var(--seek-before-width, 0%), rgba(255, 255, 255, 0.35) 100%);
 }
 
 .player-scrubber::-webkit-slider-thumb {
@@ -1021,12 +1027,24 @@ body {
   height: 12px;
   border-radius: 50%;
   background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
   opacity: 0;
-  transition: opacity var(--transition-fast);
+  transition: opacity var(--transition-fast), transform 0.15s ease;
 }
 
 .player-scrubber:hover::-webkit-slider-thumb {
   opacity: 1;
+  transform: scale(1.15);
+}
+
+.player-scrubber::-moz-range-progress {
+  background-color: #ffffff;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.player-scrubber:hover::-moz-range-progress {
+  background-color: var(--color-accent, #1ed760);
 }
 
 .player-right {
@@ -1048,9 +1066,15 @@ body {
   width: 90px;
   height: 4px;
   border-radius: 2px;
-  background: var(--color-surface-hover);
+  background: linear-gradient(to right, #ffffff 0%, #ffffff var(--vol-percent, 80%), rgba(255, 255, 255, 0.22) var(--vol-percent, 80%), rgba(255, 255, 255, 0.22) 100%);
   outline: none;
   cursor: pointer;
+  transition: height 0.15s ease;
+}
+
+.vol-slider:hover {
+  height: 6px;
+  background: linear-gradient(to right, var(--color-accent, #1ed760) 0%, var(--color-accent, #1ed760) var(--vol-percent, 80%), rgba(255, 255, 255, 0.35) var(--vol-percent, 80%), rgba(255, 255, 255, 0.35) 100%);
 }
 
 .vol-slider::-webkit-slider-thumb {
@@ -1059,6 +1083,13 @@ body {
   height: 12px;
   border-radius: 50%;
   background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.vol-slider:hover::-webkit-slider-thumb {
+  opacity: 1;
 }
 
 /* Helpers */

@@ -380,6 +380,92 @@
 }
 
 /* ==========================================================
+   STYLE 5: FISHEYE V2 (Photo 2 - Cinematic 3-Line Lens with Sticker Badge)
+   ========================================================== */
+.verci-lyrics-stack.style-fisheye-v2 {
+  perspective: 800px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100%;
+  padding-bottom: 20px;
+  gap: 28px;
+  text-align: center;
+}
+
+.style-fisheye-v2 .verci-line {
+  text-align: center;
+  transform-origin: center center;
+  transition: transform 0.4s cubic-bezier(0.18, 0.9, 0.25, 1), opacity 0.35s ease, filter 0.35s ease;
+  line-height: 1.35;
+  width: 100%;
+  max-width: 90%;
+  margin: 0 auto;
+}
+
+/* Farthest lines hidden in Fisheye V2 */
+.style-fisheye-v2 .verci-line.far-active {
+  display: none !important;
+}
+
+/* Line -1 (past line) */
+.style-fisheye-v2 .verci-line.past.near-active {
+  font-size: clamp(22px, 3.4vw, 34px);
+  font-weight: 700;
+  transform: perspective(600px) scale(0.72) translateY(-14px) rotateX(20deg);
+  opacity: 0.5;
+  color: var(--verci-dim);
+  filter: blur(0.4px);
+}
+
+/* Line 0 (currently active line) */
+.style-fisheye-v2 .verci-line.active {
+  font-size: clamp(32px, 5.2vw, 54px);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  transform: perspective(600px) scale(1.3) translateY(0) rotateX(0deg);
+  opacity: 1;
+  color: var(--verci-highlight);
+  text-shadow: 0 0 24px var(--verci-glow);
+}
+
+/* Line +1 (next line) */
+.style-fisheye-v2 .verci-line.future.near-active {
+  font-size: clamp(24px, 3.8vw, 38px);
+  font-weight: 800;
+  transform: perspective(600px) scale(0.8) translateY(14px) rotateX(-16deg);
+  opacity: 0.65;
+  color: var(--verci-dim);
+}
+
+/* Photo 2 Signature: White Sticker Badge for actively sung word! */
+.style-fisheye-v2 .verci-word.current {
+  background: #ffffff !important;
+  color: #101015 !important;
+  text-shadow: none !important;
+  padding: 3px 14px;
+  border-radius: 10px;
+  font-weight: 900;
+  transform: scale(1.08) rotate(-1.5deg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  display: inline-block;
+  margin: 0 4px;
+}
+
+.style-fisheye-v2 .verci-word.lit:not(.current) {
+  color: var(--verci-highlight);
+  font-weight: 800;
+}
+
+.style-fisheye-v2 .verci-icon {
+  font-size: 0.9em;
+  margin-left: 6px;
+  vertical-align: middle;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5));
+}
+
+/* ==========================================================
    MINIMIZED MODE
    ========================================================== */
 #verci-container.verci-minimized {
@@ -431,6 +517,23 @@
   background: radial-gradient(circle at 50% 30%, rgba(20, 20, 28, 0.95) 0%, rgba(5, 5, 8, 0.99) 100%) !important;
   z-index: 99999 !important;
   resize: none !important;
+}
+
+#verci-container.verci-lockscreen .verci-titlebar {
+  position: absolute !important;
+  top: 18px !important;
+  right: 24px !important;
+  left: auto !important;
+  width: auto !important;
+  height: auto !important;
+  border: none !important;
+  background: transparent !important;
+  z-index: 100 !important;
+  padding: 0 !important;
+}
+
+#verci-container.verci-lockscreen .verci-brand {
+  display: none !important;
 }
 
 #verci-container.verci-lockscreen .verci-track-banner {
@@ -584,8 +687,33 @@
 .verci-lock-scrubber {
   flex: 1;
   height: 4px;
-  accent-color: var(--verci-highlight);
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--verci-highlight, #fb6e90) 0%,
+    var(--verci-highlight, #fb6e90) var(--lock-seek-percent, 0%),
+    rgba(255, 255, 255, 0.22) var(--lock-seek-percent, 0%),
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  outline: none;
   cursor: pointer;
+  transition: height 0.15s ease;
+}
+
+.verci-lock-scrubber:hover {
+  height: 6px;
+}
+
+.verci-lock-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  opacity: 0.9;
 }
 
 .verci-btn-exit-lock {

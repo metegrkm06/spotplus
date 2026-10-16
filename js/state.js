@@ -34,7 +34,7 @@ const DEFAULT_SETTINGS = {
   theme: 'dark', // 'dark' | 'light'
   accentColor: '#1ed760',
   playerBarVis: 'spectrum', // 'spectrum' | 'waveform' | 'off'
-  verciStyle: 'visual', // 'visual' | 'ship' | 'fisheye' | 'fisheye-visual'
+  verciStyle: 'fisheye-v2', // 'fisheye-v2' | 'visual' | 'ship' | 'fisheye' | 'fisheye-visual'
   verciPalette: 'auto', // 'auto' | 'verci' | 'cyan' | 'amber' | 'violet'
   clientId: '', // empty = Spotifast's shared Client ID
 };

@@ -612,17 +612,18 @@ export class ViewManager {
           <div class="settings-row"><div><strong>Accent colour</strong></div><input type="color" id="setting-accent" value="${esc(s.accentColor)}" /></div>
           <div class="settings-row"><div><strong>Player bar visualiser</strong></div>
             <select id="setting-bar-vis" class="settings-select"><option value="spectrum" ${s.playerBarVis === 'spectrum' ? 'selected' : ''}>Spectrum</option><option value="waveform" ${s.playerBarVis === 'waveform' ? 'selected' : ''}>Waveform</option><option value="off" ${s.playerBarVis === 'off' ? 'selected' : ''}>Off</option></select></div>
-          <div class="settings-row"><div><strong>Verci lyrics style</strong></div>
+          <div class="settings-row"><div><strong>Lyrics++ lyrics style</strong></div>
             <select id="setting-verci-style" class="settings-select">
+              <option value="fisheye-v2" ${s.verciStyle === 'fisheye-v2' ? 'selected' : ''}>Fisheye V2 (Photo 2)</option>
               <option value="visual" ${s.verciStyle === 'visual' ? 'selected' : ''}>Visual (SF/Emoji)</option>
               <option value="ship" ${s.verciStyle === 'ship' ? 'selected' : ''}>Ship (3D Stack)</option>
               <option value="fisheye" ${s.verciStyle === 'fisheye' ? 'selected' : ''}>Fisheye (Lens)</option>
               <option value="fisheye-visual" ${s.verciStyle === 'fisheye-visual' ? 'selected' : ''}>Fisheye Visual</option>
             </select></div>
-          <div class="settings-row"><div><strong>Verci color palette</strong></div>
+          <div class="settings-row"><div><strong>Lyrics++ color palette</strong></div>
             <select id="setting-verci-palette" class="settings-select">
               <option value="auto" ${s.verciPalette === 'auto' ? 'selected' : ''}>Auto Sync (Album Art)</option>
-              <option value="verci" ${s.verciPalette === 'verci' ? 'selected' : ''}>Verci Signature Pink</option>
+              <option value="verci" ${s.verciPalette === 'verci' ? 'selected' : ''}>Lyrics++ Signature Pink</option>
               <option value="cyan" ${s.verciPalette === 'cyan' ? 'selected' : ''}>Neon Cyan</option>
               <option value="amber" ${s.verciPalette === 'amber' ? 'selected' : ''}>Sunset Amber</option>
               <option value="violet" ${s.verciPalette === 'violet' ? 'selected' : ''}>Cyber Violet</option>
@@ -635,7 +636,7 @@ export class ViewManager {
             <tr><td><code>Space</code></td><td>Play / Pause</td></tr>
             <tr><td><code>Ctrl+→</code> / <code>Ctrl+←</code></td><td>Next / Previous</td></tr>
             <tr><td><code>Ctrl+↑</code> / <code>Ctrl+↓</code></td><td>Volume</td></tr>
-            <tr><td><code>Ctrl+M</code></td><td>Verci floating lyrics</td></tr>
+            <tr><td><code>Ctrl+M</code></td><td>Lyrics++ floating lyrics</td></tr>
             <tr><td><code>V</code></td><td>MilkDrop visualiser</td></tr>
             <tr><td><code>L</code></td><td>Lyrics</td></tr>
             <tr><td><code>Q</code></td><td>Queue</td></tr>
