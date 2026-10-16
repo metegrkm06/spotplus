@@ -424,10 +424,15 @@ class App {
         milkdrop.toggle();
       } else if (!mod && e.key.toLowerCase() === 'l') {
         state.currentPage.type === 'lyrics' ? navigateBack() : navigateTo('lyrics');
+      } else if (!mod && e.key.toLowerCase() === 'f') {
+        if (state.ui.verciOpen) {
+          verci.toggleLockscreen();
+        }
       } else if (!mod && e.key.toLowerCase() === 'q') {
         state.currentPage.type === 'queue' ? navigateBack() : navigateTo('queue');
       } else if (e.key === 'Escape') {
         if (state.ui.milkdropOpen) milkdrop.close();
+        else if (verci.isLockscreen) verci.toggleLockscreen(false);
         else if (state.ui.verciOpen) verci.close();
       }
     });

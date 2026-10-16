@@ -163,7 +163,7 @@ export class VerciLyricsPlayer {
     this.isLockscreen = force !== null ? force : !this.isLockscreen;
     this.container.classList.toggle('verci-lockscreen', this.isLockscreen);
     const btn = this.container.querySelector('#verci-btn-lockscreen');
-    if (btn) btn.title = this.isLockscreen ? 'Exit lock screen (Esc)' : 'Lock screen mode';
+    if (btn) btn.title = this.isLockscreen ? 'Exit full screen (Esc / F)' : 'Full screen mode (F)';
 
     if (this.isLockscreen) {
       this._startLockClock();
@@ -305,34 +305,40 @@ export class VerciLyricsPlayer {
     this.extractAlbumPalette(track);
     this._renderLoading();
 
+    let lyr;
     try {
-      const lyr = await fetchLinerLyrics(track);
-      if (this.currentTrackUri !== track.uri) return; // stale response
-
-      if (!lyr || (!lyr.syncedLines?.length && !lyr.plainLyrics)) {
-        this.lyricsData = null;
-        this.baseLines = [];
-        this.processedLines = [];
-        this._renderEmpty('No lyrics found for this track.');
-        return;
-      }
-
-      this.lyricsData = lyr;
-
-      if (!lyr.syncedLines?.length && lyr.plainLyrics) {
-        this.baseLines = [];
-        this.processedLines = [];
-        this._renderPlainLyrics(lyr.plainLyrics);
-        return;
-      }
-
-      this.baseLines = lyr.syncedLines;
-      this._applyCurrentOffset();
-      this._renderLyrics();
-      this.onClockTick(linerClock.getEstimatedTime(), state.playback.isPlaying);
+      lyr = await fetchLinerLyrics(track);
     } catch (e) {
       console.error('Lyrics++ fetch error:', e);
       this._renderEmpty('Could not load lyrics. Please try again.');
+      return;
+    }
+    if (this.currentTrackUri !== track.uri) return; // stale response
+
+    if (!lyr || (!lyr.syncedLines?.length && !lyr.plainLyrics)) {
+      this.lyricsData = null;
+      this.baseLines = [];
+      this.processedLines = [];
+      this._renderEmpty('No lyrics found for this track.');
+      return;
+    }
+
+    this.lyricsData = lyr;
+
+    if (!lyr.syncedLines?.length && lyr.plainLyrics) {
+      this.baseLines = [];
+      this.processedLines = [];
+      this._renderPlainLyrics(lyr.plainLyrics);
+      return;
+    }
+
+    this.baseLines = lyr.syncedLines;
+    this._applyCurrentOffset();
+    this._renderLyrics();
+    try {
+      this.onClockTick(linerClock.getEstimatedTime(), state.playback.isPlaying);
+    } catch (err) {
+      console.error('Lyrics++ initial clock tick error:', err);
     }
   }
 
@@ -420,10 +426,10 @@ export class VerciLyricsPlayer {
     const lockScrub = this.container?.querySelector('#verci-lock-scrubber');
     const lockCur = this.container?.querySelector('#verci-lock-time-cur');
     if (lockScrub && lockCur && state.playback.durationMs) {
-      const pct = (positionMs / state.playback.durationMs) * 100;
+      const pct = (estimatedMs / state.playback.durationMs) * 100;
       lockScrub.value = pct;
       lockScrub.style.setProperty('--lock-seek-percent', `${pct}%`);
-      lockCur.textContent = formatDuration(positionMs);
+      lockCur.textContent = formatDuration(estimatedMs);
     }
   }
 
@@ -495,51 +501,54 @@ export class VerciLyricsPlayer {
 
       <!-- Window Titlebar / Navigation Handle -->
       <div class="verci-titlebar" id="verci-titlebar">
-        <div class="verci-brand">
-          <svg viewBox="0 0 100 100" class="verci-mark-svg" aria-hidden="true">
-            <defs>
-              <linearGradient id="verci-mark-grad" x1="10" y1="10" x2="70" y2="90" gradientUnits="userSpaceOnUse">
-                <stop offset="0" stop-color="#fb6e90"></stop>
-                <stop offset="0.55" stop-color="#dc4a74"></stop>
-                <stop offset="1" stop-color="#b33e60"></stop>
-              </linearGradient>
-            </defs>
-            <rect x="11" y="16" width="68" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
-            <rect x="11" y="36" width="52" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
-            <rect x="11" y="56" width="78" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
-            <rect x="11" y="76" width="34" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
-          </svg>
-          <span class="verci-brand-text">Lyrics++</span>
-        </div>
-
-        <!-- Controls: Style Switcher & Palette Switcher -->
-        <div class="verci-header-controls">
-          <select id="verci-style-select" class="verci-select" title="Display Style">
-            <option value="fisheye-v2">Fisheye V2 (Photo 2)</option>
-            <option value="visual">Visual (SF/Emoji)</option>
-            <option value="ship">Ship (3D Stack)</option>
-            <option value="fisheye">Fisheye (Lens)</option>
-            <option value="fisheye-visual">Fisheye Visual</option>
-          </select>
-
-          <select id="verci-palette-select" class="verci-select" title="Color Palette">
-            <option value="auto">Auto Sync (Album)</option>
-            <option value="verci">Lyrics++ Pink</option>
-            <option value="cyan">Neon Cyan</option>
-            <option value="amber">Sunset Amber</option>
-            <option value="violet">Cyber Violet</option>
-          </select>
-
-          <!-- Liner Timing Offset Control -->
-          <div class="verci-offset-wrap" title="Timing offset (Click badge to reset)">
-            <button class="verci-offset-btn" id="verci-offset-minus" title="Earlier (-0.1s)">−</button>
-            <span class="verci-offset-badge" id="verci-offset-val">${this._formatOffsetBadge(this.offsetMs)}</span>
-            <button class="verci-offset-btn" id="verci-offset-plus" title="Later (+0.1s)">+</button>
+        <div class="verci-titlebar-left">
+          <div class="verci-brand">
+            <svg viewBox="0 0 100 100" class="verci-mark-svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="verci-mark-grad" x1="10" y1="10" x2="70" y2="90" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#fb6e90"></stop>
+                  <stop offset="0.55" stop-color="#dc4a74"></stop>
+                  <stop offset="1" stop-color="#b33e60"></stop>
+                </linearGradient>
+              </defs>
+              <rect x="11" y="16" width="68" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
+              <rect x="11" y="36" width="52" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
+              <rect x="11" y="56" width="78" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
+              <rect x="11" y="76" width="34" height="12" rx="6" fill="url(#verci-mark-grad)"></rect>
+            </svg>
+            <span class="verci-brand-text">Lyrics++</span>
           </div>
 
-          <!-- Window Action Buttons -->
-          <button class="verci-tool-btn" id="verci-btn-lockscreen" title="Lock screen mode">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+          <div class="verci-header-controls">
+            <select id="verci-style-select" class="verci-select" title="Display Style">
+              <option value="fisheye-v2">Fisheye V2</option>
+              <option value="visual">Visual</option>
+              <option value="ship">Ship</option>
+              <option value="fisheye">Fisheye</option>
+              <option value="fisheye-visual">Fisheye Visual</option>
+            </select>
+
+            <select id="verci-palette-select" class="verci-select" title="Color Palette">
+              <option value="auto">Auto Sync</option>
+              <option value="verci">Pink</option>
+              <option value="cyan">Cyan</option>
+              <option value="amber">Amber</option>
+              <option value="violet">Violet</option>
+            </select>
+
+            <!-- Liner Timing Offset Control -->
+            <div class="verci-offset-wrap" title="Liner timing offset (Click badge to reset)">
+              <button class="verci-offset-btn" id="verci-offset-minus" title="Earlier (-0.1s)">−</button>
+              <span class="verci-offset-badge" id="verci-offset-val">${this._formatOffsetBadge(this.offsetMs)}</span>
+              <button class="verci-offset-btn" id="verci-offset-plus" title="Later (+0.1s)">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Window Action Buttons (Always visible, never clipped) -->
+        <div class="verci-actions-group">
+          <button class="verci-tool-btn" id="verci-btn-lockscreen" title="Full Screen Mode (F)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
           </button>
           <button class="verci-tool-btn" id="verci-btn-minimize" title="Minimize">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line></svg>

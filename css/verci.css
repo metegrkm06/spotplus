@@ -13,9 +13,9 @@
   position: fixed;
   top: 76px;
   right: 32px;
-  width: 440px;
+  width: 500px;
   height: 560px;
-  min-width: 320px;
+  min-width: 360px;
   min-height: 380px;
   max-width: 90vw;
   max-height: 85vh;
@@ -64,14 +64,24 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  padding: 0 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   background: rgba(255, 255, 255, 0.02);
   cursor: grab;
+  gap: 8px;
 }
 
 .verci-titlebar:active {
   cursor: grabbing;
+}
+
+.verci-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .verci-brand {
@@ -79,6 +89,7 @@
   align-items: center;
   gap: 8px;
   pointer-events: none;
+  flex-shrink: 0;
 }
 
 .verci-mark-svg {
@@ -99,6 +110,8 @@
   align-items: center;
   gap: 6px;
   cursor: default;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .verci-select {
@@ -112,6 +125,10 @@
   outline: none;
   cursor: pointer;
   transition: background 0.2s, border-color 0.2s;
+  max-width: 105px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .verci-select:hover {
@@ -122,6 +139,14 @@
 .verci-select option {
   background: #18181b;
   color: #ffffff;
+}
+
+.verci-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 /* Liner Lyrics Offset Pill (ported from tryliner/desktop) */
@@ -299,6 +324,7 @@
 /* Word-by-Word synchronized spans */
 .verci-word {
   display: inline-block;
+  margin: 0 3px;
   color: var(--verci-dim);
   transition: color 0.18s ease, text-shadow 0.22s ease, transform 0.2s ease;
   padding: 1px 2px;
