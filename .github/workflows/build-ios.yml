@@ -1,4 +1,4 @@
-name: Build iOS IPA (Unsigned)
+name: Build iOS 12+ IPA (Unsigned)
 
 on:
   push:
@@ -17,30 +17,38 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Capacitor dependencies
+      - name: Install Capacitor 3 (iOS 12.0 compatible)
         run: npm install --no-audit --no-fund
 
       - name: Add iOS platform & sync web assets
         run: |
-          if [ ! -d "ios" ]; then
-            npx cap add ios
-          fi
+          rm -rf ios
+          npx cap add ios
           npx cap sync ios
 
-      - name: Configure background audio mode in Info.plist
+      - name: Configure iOS 12.0 deployment target & background audio
         run: |
           PLIST="ios/App/App/Info.plist"
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" 2>/dev/null || true
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST" 2>/dev/null || true
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 12.0;/g' ios/App/App.xcodeproj/project.pbxproj
+          if [ -f "ios/App/Podfile" ]; then
+            sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '12.0'/g" ios/App/Podfile
+            cat << 'EOF' >> ios/App/Podfile
 
-      - name: Ensure CocoaPods dependencies are installed
-        working-directory: ios/App
-        run: |
-          if [ -f "Podfile" ]; then
-            pod install
+          post_install do |installer|
+            installer.pods_project.targets.each do |target|
+              target.build_configurations.each do |config|
+                config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '12.0'
+                config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+              end
+            end
+          end
+          EOF
+            cd ios/App && pod install --repo-update
           fi
 
-      - name: Build unsigned iOS app
+      - name: Build unsigned iOS 12.0+ app
         working-directory: ios/App
         run: |
           if [ -d "App.xcworkspace" ]; then
@@ -55,6 +63,7 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -63,13 +72,13 @@ jobs:
       - name: Package unsigned IPA
         working-directory: ios/App
         run: |
-          rm -rf Payload SpotiPlus-Web-unsigned.ipa
+          rm -rf Payload SpotiPlus-Web-iOS12-unsigned.ipa
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r SpotiPlus-Web-unsigned.ipa Payload
+          zip -r SpotiPlus-Web-iOS12-unsigned.ipa Payload
 
-      - name: Upload iOS IPA artifact
+      - name: Upload iOS 12+ IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SpotiPlus-Web-iOS-IPA
-          path: ios/App/SpotiPlus-Web-unsigned.ipa
+          name: SpotiPlus-Web-iOS12-IPA
+          path: ios/App/SpotiPlus-Web-iOS12-unsigned.ipa
