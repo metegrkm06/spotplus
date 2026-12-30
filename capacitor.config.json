@@ -1,0 +1,28 @@
+{
+  "appId": "com.spotiplus.web",
+  "appName": "SpotiPlus Web",
+  "webDir": "netlif",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "allowNavigation": [
+      "accounts.spotify.com",
+      "api.spotify.com",
+      "sdk.scdn.co",
+      "*.scdn.co",
+      "*.spotifycdn.com",
+      "*.spotify.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true
+  }
+}

@@ -1,4 +1,4 @@
-// Spotifast Web - Spotify Web API client (OAuth PKCE, token refresh, library, search, playback control)
+// Spotiplus Web - Spotify Web API client (OAuth PKCE, token refresh, library, search, playback control)
 // No demo data: everything comes from the signed-in Spotify account.
 
 import { state, events, saveSettings } from './state.js';
@@ -26,6 +26,7 @@ export const SCOPES = [
   'playlist-read-collaborative',
   'playlist-modify-public',
   'playlist-modify-private',
+  'ugc-image-upload',
 ].join(' ');
 
 export class SpotifyError extends Error {
@@ -71,15 +72,19 @@ class SpotifyClient {
   // ---------- Auth ----------
   _loadAuth() {
     try {
-      return JSON.parse(localStorage.getItem('spotifast_auth')) || null;
+      const raw = localStorage.getItem('spotiplus_auth');
+      return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   }
 
   _saveAuth() {
-    if (this.auth) localStorage.setItem('spotifast_auth', JSON.stringify(this.auth));
-    else localStorage.removeItem('spotifast_auth');
+    if (this.auth) {
+      localStorage.setItem('spotiplus_auth', JSON.stringify(this.auth));
+    } else {
+      localStorage.removeItem('spotiplus_auth');
+    }
   }
 
   get clientId() {
@@ -98,7 +103,7 @@ class SpotifyClient {
     const verifier = randomString(96);
     const challenge = b64url(await sha256(verifier));
     const stateParam = randomString(24);
-    localStorage.setItem('spotifast_pkce', JSON.stringify({ verifier, state: stateParam, clientId: this.clientId, redirectUri: this.redirectUri }));
+    localStorage.setItem('spotiplus_pkce', JSON.stringify({ verifier, state: stateParam, clientId: this.clientId, redirectUri: this.redirectUri }));
     const params = new URLSearchParams({
       client_id: this.clientId,
       response_type: 'code',
@@ -129,8 +134,8 @@ class SpotifyClient {
     const error = q.get('error');
     if (!code && !error) return false;
 
-    const saved = JSON.parse(localStorage.getItem('spotifast_pkce') || 'null');
-    localStorage.removeItem('spotifast_pkce');
+    const saved = JSON.parse(localStorage.getItem('spotiplus_pkce') || 'null');
+    localStorage.removeItem('spotiplus_pkce');
     window.history.replaceState({}, document.title, '/');
 
     if (error) throw new SpotifyError(400, `Spotify refused the sign-in (${error}).`);
@@ -247,7 +252,21 @@ class SpotifyClient {
   }
 
   async myPlaylists() {
-    return (await this.pageAll('/me/playlists')).items.filter(Boolean);
+    return (await this.pageAll('/me/playlists', { fields: 'items(id,name,description,images,owner,uri,public,collaborative,followers,tracks.total),total,next' })).items.filter(Boolean);
+  }
+
+  async userProfile(userId) {
+    if (!userId || userId === 'spotify') return null;
+    this._userCache ??= new Map();
+    if (this._userCache.has(userId)) return this._userCache.get(userId);
+    try {
+      const u = await this.get(`/users/${encodeURIComponent(userId)}`);
+      this._userCache.set(userId, u);
+      return u;
+    } catch {
+      this._userCache.set(userId, null);
+      return null;
+    }
   }
 
   async savedAlbums() {
@@ -296,18 +315,32 @@ class SpotifyClient {
     });
     let res;
     try {
-      res = await this.pageAll(`/playlists/${id}/items`, { limit: 100, additional_types: 'track,episode' }, 1000);
+      res = await this.pageAll(`/playlists/${id}/items`, { limit: 100, additional_types: 'track,episode' }, 10000);
     } catch (e) {
       if (![400, 404].includes(e.status)) throw e;
-      res = await this.pageAll(`/playlists/${id}/tracks`, { limit: 100, additional_types: 'track,episode' }, 1000);
+      res = await this.pageAll(`/playlists/${id}/tracks`, { limit: 100, additional_types: 'track,episode' }, 10000);
     }
     const items = res.items
       .map((e) => {
         const t = e.item || e.track;
-        return t && t.uri && !t.is_local ? { ...t, added_at: e.added_at } : null;
+        return t && t.uri && !t.is_local ? { ...t, added_at: e.added_at, added_by: e.added_by } : null;
       })
       .filter(Boolean);
-    return { ...meta, trackItems: items, total: res.total };
+    const ownerId = meta.owner?.id?.toLowerCase() || '';
+    const ownerName = meta.owner?.display_name?.toLowerCase() || '';
+    const isBlend = (ownerId === 'spotify' || ownerName === 'spotify' || meta.name?.toLowerCase().includes('blend')) && meta.collaborative;
+    if (isBlend || meta.collaborative) {
+      const userIds = [...new Set(items.map((t) => t.added_by?.id).filter((uid) => uid && uid !== 'spotify'))];
+      const profiles = await Promise.all(userIds.map((uid) => this.userProfile(uid)));
+      const profileMap = new Map(userIds.map((uid, idx) => [uid, profiles[idx]]));
+      for (const t of items) {
+        const p = t.added_by?.id ? profileMap.get(t.added_by.id) : null;
+        if (p) {
+          t.added_by = { ...t.added_by, display_name: p.display_name || t.added_by.id, images: p.images || [] };
+        }
+      }
+    }
+    return { ...meta, trackItems: items, total: res.total, isBlend };
   }
 
   async album(id) {
@@ -340,6 +373,82 @@ class SpotifyClient {
 
   async search(q, limit = 10) {
     return this.get('/search', { q, type: 'track,artist,album,playlist,show', limit });
+  }
+
+  // ---------- Playlist Creation & Management ----------
+  async createPlaylist(name, { description = '', isPublic = false } = {}) {
+    const cleanName = (name || '').trim() || 'My SpotiPlus Playlist';
+    const body = {
+      name: cleanName,
+      description: (description || '').trim(),
+      public: Boolean(isPublic),
+    };
+    let created;
+    try {
+      const userId = state.auth.user?.id || (await this.me())?.id;
+      if (userId) {
+        created = await this.request('POST', `/users/${encodeURIComponent(userId)}/playlists`, { body });
+      } else {
+        created = await this.request('POST', '/me/playlists', { body });
+      }
+    } catch {
+      created = await this.request('POST', '/me/playlists', { body });
+    }
+    if (created && created.id) {
+      state.library.playlists = [created, ...(state.library.playlists || []).filter((p) => p.id !== created.id)];
+      events.emit('library:loaded');
+    }
+    return created;
+  }
+
+  async addTracksToPlaylist(playlistId, uris) {
+    const uriList = (Array.isArray(uris) ? uris : [uris]).filter(Boolean);
+    if (!playlistId || !uriList.length) return null;
+    try {
+      return await this.request('POST', `/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+        body: { uris: uriList },
+      });
+    } catch {
+      return await this.request('POST', `/playlists/${encodeURIComponent(playlistId)}/items`, {
+        body: { uris: uriList },
+      });
+    }
+  }
+
+  async removeTracksFromPlaylist(playlistId, uris) {
+    const uriList = (Array.isArray(uris) ? uris : [uris]).filter(Boolean);
+    if (!playlistId || !uriList.length) return null;
+    const tracks = uriList.map((uri) => ({ uri }));
+    return await this.request('DELETE', `/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+      body: { tracks },
+    });
+  }
+
+  async unfollowPlaylist(playlistId) {
+    if (!playlistId) return;
+    await this.request('DELETE', `/playlists/${encodeURIComponent(playlistId)}/followers`);
+    state.library.playlists = (state.library.playlists || []).filter((p) => p.id !== playlistId);
+    events.emit('library:loaded');
+  }
+
+  async uploadPlaylistCoverImage(playlistId, base64Jpeg) {
+    if (!playlistId || !base64Jpeg) return false;
+    const cleanBase64 = base64Jpeg.replace(/^data:image\/[a-zA-Z0-9.+_-]+;base64,/, '');
+    try {
+      const token = await this.getToken();
+      const res = await fetch(`${API}/playlists/${encodeURIComponent(playlistId)}/images`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'image/jpeg',
+        },
+        body: cleanBase64,
+      });
+      return res.ok;
+    } catch (e) {
+      console.warn('Spotify cover image upload error:', e);
+      return false;
+    }
   }
 
   // ---------- Saved state ----------
@@ -450,8 +559,9 @@ class SpotifyClient {
   }
 
   _createPlayer() {
+    const devName = (state.settings.deviceName || '').trim() || 'SpotiPlus Web';
     this.player = new window.Spotify.Player({
-      name: 'Spotifast Web',
+      name: devName,
       getOAuthToken: (cb) => this.getToken().then(cb).catch(() => cb('')),
       volume: state.playback.volume,
     });
@@ -470,6 +580,20 @@ class SpotifyClient {
     });
     this.player.addListener('player_state_changed', (s) => events.emit('player:state', s));
     this.player.connect();
+  }
+
+  async updateDeviceName(newName) {
+    const name = (newName || '').trim() || 'SpotiPlus Web';
+    if (!this.player) return;
+    if (typeof this.player.setName === 'function') {
+      try {
+        await this.player.setName(name);
+        return;
+      } catch {}
+    }
+    try { this.player.disconnect(); } catch {}
+    this.player = null;
+    this._createPlayer();
   }
 
   activateElement() {

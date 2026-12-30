@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>SpotiPlus Web — Spotify, native and fast</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/verci.css">
+  <link rel="stylesheet" href="css/visualizer.css">
+  <script src="js/qrcode.min.js"></script>
+  <script src="js/jsqr.min.js"></script>
+</head>
+<body class="theme-dark">
+
+  <!-- Sign-in gate: shown until a Spotify account is connected -->
+  <div id="login-gate" class="hidden">
+    <div class="gate-card">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="#1ed760"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+      <h1>SpotiPlus Web</h1>
+      <p class="gate-sub">Sign in with your Spotify account to load your playlists, albums and play your music. (Playback needs Spotify Premium.)</p>
+      <div id="gate-error" class="gate-error hidden"></div>
+
+      <!-- Dedicated Client ID & Redirect URI section (Required on Netlify / Hosted sites) -->
+      <div class="gate-client-section" id="gate-client-section">
+        <div class="gate-field">
+          <label for="gate-client-id" class="gate-label">
+            <span>Spotify Client ID</span>
+            <span class="gate-label-badge" id="gate-cid-badge">Required on Netlify</span>
+          </label>
+          <input id="gate-client-id" class="settings-input" placeholder="Paste your Spotify Client ID here" />
+        </div>
+
+        <div class="gate-field">
+          <label class="gate-label">
+            <span>Redirect URI for Spotify Developer Dashboard</span>
+          </label>
+          <div class="gate-input-copy-wrap">
+            <input id="gate-redirect" class="settings-input" readonly onclick="this.select()" />
+            <button type="button" class="gate-copy-btn" id="gate-btn-copy-redirect" title="Copy Redirect URI">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+              <span>Copy</span>
+            </button>
+          </div>
+          <p class="gate-help-text" id="gate-help-text">
+            Add this Redirect URI in your <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a> app settings.
+          </p>
+        </div>
+      </div>
+
+      <button id="gate-signin" class="settings-btn btn-primary gate-btn">Sign in with Spotify</button>
+
+      <div class="gate-alt-divider">
+        <span>or quick sign-in</span>
+      </div>
+      <div class="gate-alt-grid">
+        <button id="gate-btn-scan-qr" class="settings-btn gate-alt-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+          QR Code
+        </button>
+        <button id="gate-btn-code-login" class="settings-btn gate-alt-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="8" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="16" cy="12" r="1"/></svg>
+          Sign in with Code
+        </button>
+      </div>
+      <details class="gate-details">
+        <summary>How to create a free Spotify Developer App (2 min setup)</summary>
+        <ol>
+          <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and create an app. Tick <b>Web API</b> and <b>Web Playback SDK</b>.</li>
+          <li>In app Settings, add the <b>Redirect URI</b> shown above.</li>
+          <li>Under <b>User management</b> add the email of your Spotify account.</li>
+          <li>Paste the <b>Client ID</b> above and click <b>Sign in with Spotify</b>.</li>
+        </ol>
+      </details>
+    </div>
+  </div>
+  <div id="toasts"></div>
+  <div id="devices-popover" class="hidden"></div>
+
+  <div id="app-shell">
+
+    <!-- Top Navigation Bar -->
+    <header id="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn-round mobile-menu-btn" id="topbar-btn-menu" title="Open Menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+        </button>
+        <div class="history-nav-btns">
+          <button class="icon-btn-round" id="topbar-btn-back" title="Go back">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <button class="icon-btn-round" id="topbar-btn-forward" title="Go forward">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
+        </div>
+        <div class="search-box-wrap">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="text" id="topbar-search-input" class="topbar-search-input" placeholder="What do you want to play?" />
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="device-badge" id="topbar-device-badge" title="Active Playback Device">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+          <span id="topbar-device-name">Select device</span>
+        </div>
+
+        <button class="topbar-btn" id="topbar-btn-verci" title="Lyrics++ Floating Lyrics (Ctrl+M)">
+          <svg width="15" height="15" viewBox="0 0 100 100" class="verci-topbar-icon" aria-hidden="true">
+            <defs>
+              <linearGradient id="topbar-verci-grad" x1="10" y1="10" x2="70" y2="90" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#fb6e90"></stop>
+                <stop offset="0.55" stop-color="#dc4a74"></stop>
+                <stop offset="1" stop-color="#b33e60"></stop>
+              </linearGradient>
+            </defs>
+            <rect x="11" y="16" width="68" height="12" rx="6" fill="url(#topbar-verci-grad)"></rect>
+            <rect x="11" y="36" width="52" height="12" rx="6" fill="url(#topbar-verci-grad)"></rect>
+            <rect x="11" y="56" width="78" height="12" rx="6" fill="url(#topbar-verci-grad)"></rect>
+            <rect x="11" y="76" width="34" height="12" rx="6" fill="url(#topbar-verci-grad)"></rect>
+          </svg>
+          <span>Lyrics++</span>
+        </button>
+
+        <button class="topbar-btn" id="topbar-btn-milkdrop" title="Toggle MilkDrop Visualizer (V)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
+          <span>MilkDrop</span>
+        </button>
+
+        <button class="topbar-btn" id="topbar-btn-settings" title="Settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </button>
+
+        <div class="avatar-badge" id="topbar-avatar" title="Account / Profile">
+          <img src="" alt="Avatar" />
+        </div>
+      </div>
+    </header>
+
+    <!-- Left Sidebar & Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="sidebar">
+      <div class="sidebar-logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="#1ed760"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>
+        <span class="logo-text">SpotiPlus</span>
+        <span class="logo-tag">WEB</span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="sidebar-item active" id="nav-home">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+          <span>Home</span>
+        </div>
+        <div class="sidebar-item" id="nav-search">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <span>Search</span>
+        </div>
+        <div class="sidebar-item" id="nav-liked">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+          <span>Liked Songs</span>
+        </div>
+      </nav>
+
+      <div class="sidebar-library-header">
+        <span class="library-heading">Your Library</span>
+        <button type="button" class="sidebar-create-playlist-btn" id="btn-create-playlist" title="Create New Playlist"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>
+      </div>
+
+      <div class="filter-chips">
+        <button class="filter-chip active" data-filter="all">All</button>
+        <button class="filter-chip" data-filter="playlists">Playlists</button>
+        <button class="filter-chip" data-filter="artists">Artists</button>
+        <button class="filter-chip" data-filter="albums">Albums</button>
+      </div>
+
+      <div class="sidebar-playlists-scroll" id="sidebar-playlists">
+        <!-- Rendered dynamically -->
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main id="main-viewport">
+      <!-- Views rendered dynamically -->
+    </main>
+
+    <!-- Bottom Player Bar -->
+    <footer id="player-bar">
+      <!-- Ambient Visualizer Background Canvas -->
+      <canvas id="playerbar-vis-canvas"></canvas>
+
+      <!-- Left: Currently Playing Info -->
+      <div class="player-left">
+        <div class="player-cover">
+          <img id="player-cover-img" src="" alt="Album Cover" />
+        </div>
+        <div class="player-track-info">
+          <span class="player-track-name" id="player-track-name">Nothing playing</span>
+          <span class="player-track-artist" id="player-track-artist"></span>
+        </div>
+        <button class="action-btn-icon" id="player-btn-like" title="Save to Liked Songs">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+        </button>
+      </div>
+
+      <!-- Center: Playback Controls & Scrubber -->
+      <div class="player-center">
+        <div class="player-controls">
+          <button class="player-control-btn" id="player-btn-shuffle" title="Enable shuffle">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+          </button>
+          <button class="player-control-btn" id="player-btn-prev" title="Previous track (Ctrl+Left)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"></polygon><line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"></line></svg>
+          </button>
+          <button class="player-play-btn" id="player-btn-play" title="Play / Pause (Space)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <button class="player-control-btn" id="player-btn-next" title="Next track (Ctrl+Right)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"></line></svg>
+          </button>
+          <button class="player-control-btn" id="player-btn-repeat" title="Enable repeat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+          </button>
+        </div>
+
+        <div class="player-playback-bar">
+          <span class="time-stamp" id="player-time-current">0:00</span>
+          <input type="range" id="player-scrubber" class="player-scrubber" min="0" max="100" value="0" step="0.1" />
+          <span class="time-stamp" id="player-time-total">0:00</span>
+        </div>
+      </div>
+
+      <!-- Right: Lyrics, Queue, Volume, Winamp Toggle -->
+      <div class="player-right">
+        <button class="player-control-btn" id="player-btn-lyrics" title="Lyrics (L)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        </button>
+        <button class="player-control-btn" id="player-btn-queue" title="Queue (Q)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+        </button>
+        <button class="player-control-btn" id="player-btn-verci" title="Lyrics++ Floating Lyrics (Ctrl+M)">
+          <svg width="18" height="18" viewBox="0 0 100 100" aria-hidden="true">
+            <defs>
+              <linearGradient id="player-verci-grad" x1="10" y1="10" x2="70" y2="90" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#fb6e90"></stop>
+                <stop offset="0.55" stop-color="#dc4a74"></stop>
+                <stop offset="1" stop-color="#b33e60"></stop>
+              </linearGradient>
+            </defs>
+            <rect x="11" y="16" width="68" height="12" rx="6" fill="url(#player-verci-grad)"></rect>
+            <rect x="11" y="36" width="52" height="12" rx="6" fill="url(#player-verci-grad)"></rect>
+            <rect x="11" y="56" width="78" height="12" rx="6" fill="url(#player-verci-grad)"></rect>
+            <rect x="11" y="76" width="34" height="12" rx="6" fill="url(#player-verci-grad)"></rect>
+          </svg>
+        </button>
+        <button class="player-control-btn" id="player-btn-visualizer" title="MilkDrop Visualizer (V)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg>
+        </button>
+        <div class="volume-bar">
+          <button class="player-control-btn" id="player-btn-vol" title="Mute / Unmute">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+          </button>
+          <input type="range" id="player-vol-slider" class="vol-slider" min="0" max="1" step="0.01" value="0.8" />
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav">
+    <button class="mobile-nav-item active" id="mob-nav-home" title="Home">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+      <span>Home</span>
+    </button>
+    <button class="mobile-nav-item" id="mob-nav-search" title="Search">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <span>Search</span>
+    </button>
+    <button class="mobile-nav-item" id="mob-nav-library" title="Your Library">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+      <span>Library</span>
+    </button>
+    <button class="mobile-nav-item" id="mob-nav-lyrics" title="Lyrics++">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+      <span>Lyrics++</span>
+    </button>
+    <button class="mobile-nav-item" id="mob-nav-settings" title="Settings">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      <span>Settings</span>
+    </button>
+  </nav>
+
+  <!-- Lyrics++ Floating Word-by-Word Lyrics (Ctrl+M) -->
+  <div id="verci-container" class="hidden">
+    <!-- Rendered dynamically by js/verci.js -->
+  </div>
+
+  <!-- MilkDrop Fullscreen Visualizer Overlay (V) -->
+  <div id="milkdrop-container" class="hidden">
+    <div class="milkdrop-hud">
+      <button class="milkdrop-btn" id="milkdrop-btn-preset">Next Preset (Space)</button>
+      <button class="milkdrop-btn" id="milkdrop-btn-close">Close (Esc)</button>
+    </div>
+    <canvas id="milkdrop-canvas"></canvas>
+  </div>
+
+  <!-- Spotiplus Native Context Menu -->
+  <div id="context-menu" class="context-menu hidden"></div>
+
+  <!-- Main JavaScript Bundle -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

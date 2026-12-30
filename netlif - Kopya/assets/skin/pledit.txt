@@ -1,0 +1,6 @@
+[Text]
+Normal=#A9B1BC
+Current=#1ED760
+NormalBG=#0F1114
+SelectedBG=#2F353F
+Font=Inter

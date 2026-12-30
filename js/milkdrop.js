@@ -1,4 +1,4 @@
-// Spotifast Web - MilkDrop Visualizer
+// Spotiplus Web - MilkDrop Visualizer
 // High-performance procedural music-reactive visualizer engine
 
 import { audio } from './audio-engine.js';

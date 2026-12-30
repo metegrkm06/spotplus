@@ -1,5 +1,5 @@
-// Spotifast Web - Winamp 2 Mini Player Controller
-// Faithfully matches Spotifast's upstream src/winamp.rs & src/ui/winamp/
+// SpotiPlus Web - Winamp 2 Mini Player Controller
+// Classic Winamp 2 interface with authentic skin rendering & visualizer
 
 import { state, events, saveSettings, toast } from './state.js';
 import { audio } from './audio-engine.js';
@@ -12,7 +12,7 @@ export class WinampPlayer {
     this.eqWindow = null;
     this.playlistWindow = null;
 
-    this.marqueeText = 'Spotifast - Spotify, native and fast';
+    this.marqueeText = 'SpotiPlus Web - Spotify, native and fast';
     this.marqueeOffset = 0;
     this.marqueeInterval = null;
 
@@ -92,7 +92,7 @@ export class WinampPlayer {
     this.marqueeInterval = setInterval(() => {
       if (!marqueeEl) return;
       const track = state.playback.currentTrack;
-      let text = 'Spotifast - Spotify, native and fast';
+      let text = 'SpotiPlus Web - Spotify, native and fast';
       if (track) {
         const artist = track.artists?.map(a => a.name).join(', ') || '';
         text = `${artist} - ${track.name} (${this._formatTime(state.playback.durationMs)}) *** `;

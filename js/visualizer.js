@@ -1,16 +1,16 @@
-// Spotifast Web - Visualizer Engine
-// Faithfully matches Spotifast's upstream src/vis.rs & src/ui/player_bar.rs
+// Spotiplus Web - Visualizer Engine
+// High-fidelity spectrum and oscilloscope visualizer engine
 
 import { audio } from './audio-engine.js';
 import { state, events } from './state.js';
 
-// Constants from Spotifast src/vis.rs
+// Visualizer constants
 const BARS = 19;
 const ROWS = 16;
 const WINAMP_WIDTH = 75;
 const WINAMP_HEIGHT = 16;
 
-// Color palette from Spotifast viscolor.txt
+// Color palette for classic Winamp visualizer
 const WINAMP_COLORS = {
   bg: 'rgb(15, 17, 20)',
   grid: 'rgb(42, 48, 56)',
@@ -108,6 +108,19 @@ export class Visualizer {
   _animate() {
     if (!this.running) return;
 
+    if (state.settings.lowRamMode) {
+      if (this.winampCtx && this.winampCanvas) {
+        this.winampCtx.clearRect(0, 0, this.winampCanvas.width, this.winampCanvas.height);
+      }
+      if (this.playerBarCtx && this.playerBarCanvas) {
+        this.playerBarCtx.clearRect(0, 0, this.playerBarCanvas.width, this.playerBarCanvas.height);
+      }
+      setTimeout(() => {
+        if (this.running) this.animId = requestAnimationFrame(this._animate);
+      }, 500);
+      return;
+    }
+
     const freqData = audio.getFrequencyData();
     const timeData = audio.getTimeDomainData();
     const isPlaying = state.playback.isPlaying;
@@ -141,7 +154,7 @@ export class Visualizer {
         target = (avg / 255) * (ROWS - 1);
       }
 
-      // Smooth rise, falloff according to Spotifast FALLOFF = 12/16
+      // Smooth rise, falloff according to FALLOFF = 12/16
       if (target > this.barValues[i]) {
         this.barValues[i] = target;
       } else {

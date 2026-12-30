@@ -1,0 +1,2114 @@
+/* Spotiplus Web - Lyrics++ Floating & Lock Screen Lyrics Styling */
+/* Inspired by https://www.verci.xyz/ */
+
+:root {
+  --verci-highlight: #fb6e90;
+  --verci-glow: rgba(251, 110, 144, 0.55);
+  --verci-dim: rgba(255, 255, 255, 0.32);
+  --verci-aura: radial-gradient(circle at 50% 20%, rgba(251, 110, 144, 0.22) 0%, rgba(10, 10, 14, 0) 70%);
+  --verci-font-scale: 1;
+  --verci-blur: 28px;
+}
+
+/* Floating Window Container */
+#verci-container {
+  position: fixed;
+  top: 76px;
+  right: 32px;
+  width: 500px;
+  height: 560px;
+  min-width: 360px;
+  min-height: 380px;
+  max-width: 90vw;
+  max-height: 85vh;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: rgba(14, 14, 18, 0.88);
+  backdrop-filter: blur(var(--verci-blur, 28px)) saturate(180%);
+  -webkit-backdrop-filter: blur(var(--verci-blur, 28px)) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 1px rgba(255, 255, 255, 0.2);
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  resize: both;
+  user-select: none;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, width 0.3s ease, height 0.3s ease, border-radius 0.3s ease;
+}
+
+#verci-container.hidden {
+  display: none !important;
+}
+
+#verci-container.hide-emojis .verci-icon {
+  display: none !important;
+}
+
+#verci-container.hide-banner .verci-track-banner {
+  display: none !important;
+}
+
+#verci-container.hide-island .verci-provider-island {
+  display: none !important;
+}
+
+#verci-container.hide-offset .verci-offset-wrap {
+  display: none !important;
+}
+
+#verci-container.verci-dragging {
+  cursor: grabbing !important;
+  user-select: none;
+  opacity: 0.95;
+  transition: none !important;
+}
+
+/* Ambient Palette Glow Aura */
+.verci-ambient-aura {
+  position: absolute;
+  inset: 0;
+  background: var(--verci-aura);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.9;
+  transition: background 0.8s ease;
+}
+
+/* Window Titlebar */
+.verci-titlebar {
+  position: relative;
+  z-index: 10;
+  height: 48px;
+  min-height: 48px;
+  flex-shrink: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.02);
+  cursor: grab;
+  gap: 8px;
+}
+
+.verci-titlebar:active {
+  cursor: grabbing;
+}
+
+.verci-titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.verci-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.verci-mark-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.verci-brand-text {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.verci-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.verci-select {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: #e4e4e7;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  outline: none;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+  max-width: 105px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-select:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.verci-select option {
+  background: #18181b;
+  color: #ffffff;
+}
+
+.verci-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* Liner Lyrics Offset Pill (ported from tryliner/desktop) */
+.verci-offset-wrap {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 1px 3px;
+  gap: 2px;
+  user-select: none;
+}
+
+.verci-offset-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
+  font-weight: 700;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.verci-offset-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.verci-offset-btn:active {
+  transform: scale(0.9);
+}
+
+.verci-offset-badge {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  padding: 0 4px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.verci-offset-badge:hover {
+  color: var(--verci-highlight, #fb6e90);
+}
+
+.verci-tool-btn {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.65);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.verci-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.verci-btn-close:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #ef4444;
+}
+
+/* Track Banner */
+.verci-track-banner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: rgba(0, 0, 0, 0.25);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  flex-shrink: 0 !important;
+}
+
+.verci-track-cover {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+}
+
+.verci-track-meta {
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.verci-track-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-track-artist {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Viewport & Lyrics Canvas */
+.verci-viewport {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 30px 20px;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+.verci-viewport::-webkit-scrollbar {
+  width: 5px;
+}
+
+.verci-viewport::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 10px;
+}
+
+/* Lyrics Stack */
+.verci-lyrics-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  padding-bottom: 60px;
+}
+
+/* Individual Lyric Line */
+.verci-line {
+  font-size: calc(20px * var(--verci-font-scale, 1));
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  color: var(--verci-dim);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease, filter 0.3s ease;
+  transform-origin: left center;
+}
+
+.verci-line:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.verci-line.active {
+  color: #ffffff;
+  opacity: 1;
+}
+
+/* Word-by-Word synchronized spans */
+.verci-word {
+  display: inline-block;
+  margin: 0 3px;
+  color: var(--verci-dim);
+  transition: color 0.18s ease, text-shadow 0.22s ease, transform 0.2s ease;
+  padding: 1px 2px;
+  border-radius: 4px;
+  position: relative;
+}
+
+.verci-word.lit {
+  color: var(--verci-highlight);
+  text-shadow: 0 0 14px var(--verci-glow);
+  font-weight: 800;
+}
+
+.verci-word.current {
+  color: #ffffff;
+  text-shadow: 0 0 16px var(--verci-highlight), 0 0 32px var(--verci-glow);
+  transform: scale(1.06);
+  font-weight: 900;
+}
+
+/* Pop-in Emoji / SF Symbol Icon Badge */
+.verci-icon {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 0.88em;
+  transform: scale(0.92);
+  vertical-align: middle;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4));
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.verci-word.lit .verci-icon {
+  transform: scale(1.18);
+  filter: drop-shadow(0 0 8px var(--verci-glow));
+}
+
+/* ==========================================================
+   STYLE 1: APPLE MUSIC GLOW (Spring Cascade & Liquid Shimmer)
+   ========================================================== */
+.verci-lyrics-stack.style-apple-glow {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 24px;
+  padding-bottom: 120px;
+}
+
+.style-apple-glow .verci-line {
+  font-size: calc(26px * var(--verci-font-scale, 1));
+  font-weight: 800;
+  line-height: 1.32;
+  letter-spacing: -0.025em;
+  padding: 6px 12px;
+  border-radius: 14px;
+  transform-origin: left center;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              filter 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#verci-container.verci-lockscreen .style-apple-glow .verci-line {
+  transform-origin: center center;
+}
+
+.style-apple-glow .verci-line.active {
+  transform: scale(1.06) translateY(0);
+  opacity: 1;
+  filter: blur(0px) drop-shadow(0 8px 28px rgba(0, 0, 0, 0.45));
+}
+
+.style-apple-glow .verci-line.near-active {
+  transform: scale(0.95);
+  opacity: 0.46;
+  filter: blur(0.8px);
+}
+
+.style-apple-glow .verci-line.mid-active {
+  transform: scale(0.9);
+  opacity: 0.25;
+  filter: blur(1.8px);
+}
+
+.style-apple-glow .verci-line.very-far-active {
+  transform: scale(0.86);
+  opacity: 0.12;
+  filter: blur(3.2px);
+}
+
+.style-apple-glow .verci-line.active .verci-word {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease, filter 0.25s ease;
+}
+
+.style-apple-glow .verci-line.active .verci-word.lit:not(.current) {
+  color: #ffffff;
+  text-shadow: 0 0 18px var(--verci-glow);
+  transform: translateY(-2px);
+}
+
+.style-apple-glow .verci-line.active .verci-word.current {
+  transform: translateY(-4px) scale(1.06);
+  background-image: linear-gradient(
+    to right,
+    #ffffff 0%,
+    #ffffff var(--word-progress, 100%),
+    rgba(255, 255, 255, 0.32) var(--word-progress, 100%),
+    rgba(255, 255, 255, 0.32) 100%
+  ) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  filter: drop-shadow(0 0 14px #ffffff) drop-shadow(0 0 28px var(--verci-highlight));
+}
+
+/* ==========================================================
+   STYLE 2: KINETIC BOUNCE (Spring Word Wave & EnergyUnderline)
+   ========================================================== */
+.verci-lyrics-stack.style-kinetic-bounce {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 20px;
+  padding-bottom: 100px;
+}
+
+.style-kinetic-bounce .verci-line {
+  font-size: calc(24px * var(--verci-font-scale, 1));
+  font-weight: 800;
+  line-height: 1.48;
+  padding: 8px 12px;
+  border-radius: 14px;
+  transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease, filter 0.35s ease;
+}
+
+.style-kinetic-bounce .verci-line.active {
+  opacity: 1;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0%, transparent 100%);
+  border-left: 3px solid var(--verci-highlight);
+  padding-left: 16px;
+}
+
+#verci-container.verci-lockscreen .style-kinetic-bounce .verci-line.active {
+  border-left: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0%, transparent 75%);
+}
+
+.style-kinetic-bounce .verci-line.near-active {
+  opacity: 0.45;
+  transform: scale(0.95);
+}
+
+.style-kinetic-bounce .verci-line.far-active {
+  opacity: 0.2;
+  transform: scale(0.9);
+  filter: blur(1px);
+}
+
+.style-kinetic-bounce .verci-word {
+  transition: transform 0.26s cubic-bezier(0.34, 1.85, 0.64, 1), color 0.18s ease, text-shadow 0.2s ease;
+}
+
+.style-kinetic-bounce .verci-line.active .verci-word.lit:not(.current) {
+  color: var(--verci-highlight);
+  transform: translateY(-3px) scale(1.02);
+  text-shadow: 0 4px 14px var(--verci-glow);
+}
+
+.style-kinetic-bounce .verci-line.active .verci-word.current {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  background: none !important;
+  transform: translateY(-9px) scale(1.16) rotate(-2deg);
+  text-shadow: 0 6px 20px var(--verci-highlight), 0 0 32px var(--verci-glow);
+}
+
+.style-kinetic-bounce .verci-line.active .verci-word.current::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  bottom: -3px;
+  height: 3.5px;
+  width: calc(var(--word-progress, 100%) * 0.88);
+  background: linear-gradient(90deg, #ffffff, var(--verci-highlight));
+  border-radius: 99px;
+  box-shadow: 0 0 12px var(--verci-highlight);
+}
+
+/* ==========================================================
+   STYLE 3: VISUAL (Standard high-clarity + popping icons)
+   ========================================================== */
+.style-visual .verci-line {
+  font-size: calc(21px * var(--verci-font-scale, 1));
+}
+
+.style-visual .verci-line.active {
+  transform: scale(1.05);
+}
+
+/* ==========================================================
+   STYLE 4: NEON CAPSULE (Cybernetic Glass Pill & Progress Bar)
+   ========================================================== */
+.verci-lyrics-stack.style-neon-capsule {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 20px;
+  padding-bottom: 100px;
+}
+
+.style-neon-capsule .verci-line {
+  font-size: calc(23px * var(--verci-font-scale, 1));
+  font-weight: 800;
+  line-height: 1.55;
+  transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, filter 0.35s ease;
+}
+
+.style-neon-capsule .verci-line.active {
+  opacity: 1;
+}
+
+.style-neon-capsule .verci-line.near-active {
+  opacity: 0.42;
+  transform: scale(0.94);
+  filter: blur(0.6px);
+}
+
+.style-neon-capsule .verci-line.far-active {
+  opacity: 0.16;
+  transform: scale(0.88);
+  filter: blur(1.8px);
+}
+
+.style-neon-capsule .verci-line.active .verci-word.lit:not(.current) {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 2px 9px;
+  border-radius: 999px;
+  margin: 2px 3px;
+  text-shadow: 0 0 12px var(--verci-glow);
+}
+
+.style-neon-capsule .verci-line.active .verci-word.current {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  background: linear-gradient(
+    90deg,
+    var(--verci-highlight) 0%,
+    var(--verci-highlight) var(--word-progress, 100%),
+    rgba(255, 255, 255, 0.14) var(--word-progress, 100%),
+    rgba(255, 255, 255, 0.14) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  padding: 3px 13px;
+  border-radius: 999px;
+  margin: 2px 5px;
+  transform: scale(1.1);
+  box-shadow: 0 0 22px var(--verci-glow), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* ==========================================================
+   STYLE 5: HOLOGRAM 3D (Futuristic Prism Tunnel & RGB Depth)
+   ========================================================== */
+.verci-lyrics-stack.style-hologram-3d {
+  perspective: 900px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 28px;
+  padding-bottom: 120px;
+}
+
+.style-hologram-3d .verci-line {
+  font-size: calc(25px * var(--verci-font-scale, 1));
+  font-weight: 900;
+  line-height: 1.4;
+  text-align: center;
+  transform-origin: center center;
+  transition: transform 0.48s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, filter 0.4s ease;
+}
+
+.style-hologram-3d .verci-line.past.near-active {
+  transform: perspective(750px) translateZ(-45px) rotateX(22deg) scale(0.88);
+  opacity: 0.38;
+  filter: blur(0.8px);
+}
+
+.style-hologram-3d .verci-line.past.far-active {
+  transform: perspective(750px) translateZ(-95px) rotateX(34deg) scale(0.76);
+  opacity: 0.14;
+  filter: blur(2px);
+}
+
+.style-hologram-3d .verci-line.active {
+  transform: perspective(750px) translateZ(30px) rotateX(0deg) scale(1.12);
+  opacity: 1;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.07) 0%, transparent 70%);
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+
+.style-hologram-3d .verci-line.future.near-active {
+  transform: perspective(750px) translateZ(-40px) rotateX(-20deg) scale(0.9);
+  opacity: 0.48;
+  filter: blur(0.6px);
+}
+
+.style-hologram-3d .verci-line.future.far-active {
+  transform: perspective(750px) translateZ(-90px) rotateX(-32deg) scale(0.78);
+  opacity: 0.18;
+  filter: blur(1.8px);
+}
+
+.style-hologram-3d .verci-line.active .verci-word.lit:not(.current) {
+  color: #ffffff;
+  text-shadow: -1.5px 0 rgba(0, 240, 255, 0.7), 1.5px 0 var(--verci-highlight), 0 0 16px var(--verci-glow);
+}
+
+.style-hologram-3d .verci-line.active .verci-word.current {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  background: none !important;
+  transform: scale(1.15) translateY(-3px);
+  text-shadow: -2.5px 0 #00f0ff, 2.5px 0 #ff2a85, 0 0 25px #ffffff, 0 0 40px var(--verci-highlight) !important;
+}
+
+/* ==========================================================
+   STYLE 6: SPOTLIGHT STAGE (Cinema Focus 3-Line Stage)
+   ========================================================== */
+.verci-lyrics-stack.style-spotlight-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100%;
+  gap: 26px;
+  text-align: center;
+  padding: 30px 16px;
+}
+
+.style-spotlight-stage .verci-line {
+  text-align: center;
+  transform-origin: center center;
+  width: 100%;
+  max-width: 92%;
+  margin: 0 auto;
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, filter 0.4s ease;
+}
+
+.style-spotlight-stage .verci-line.very-far-active {
+  display: none !important;
+}
+
+.style-spotlight-stage .verci-line.mid-active {
+  font-size: clamp(16px, 2.4vw, 24px);
+  opacity: 0.18;
+  transform: scale(0.82);
+  filter: blur(2.2px);
+}
+
+.style-spotlight-stage .verci-line.near-active {
+  font-size: clamp(20px, 3.2vw, 32px);
+  font-weight: 700;
+  opacity: 0.42;
+  transform: scale(0.92);
+  filter: blur(0.8px);
+}
+
+.style-spotlight-stage .verci-line.active {
+  font-size: calc(clamp(30px, 4.8vw, 52px) * var(--verci-font-scale, 1));
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+  opacity: 1;
+  transform: scale(1.08);
+  padding: 16px 24px;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 55%, transparent 80%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.style-spotlight-stage .verci-line.active .verci-word.lit:not(.current) {
+  color: #ffffff;
+  text-shadow: 0 0 22px var(--verci-glow);
+}
+
+.style-spotlight-stage .verci-line.active .verci-word.current {
+  color: var(--verci-highlight) !important;
+  -webkit-text-fill-color: var(--verci-highlight) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  padding: 2px 12px;
+  border-radius: 12px;
+  transform: scale(1.12) translateY(-2px);
+  text-shadow: 0 0 24px var(--verci-highlight), 0 0 42px #ffffff !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 18px var(--verci-glow);
+}
+
+/* ==========================================================
+   STYLE 7: FISHEYE V2 (Photo 2 - Cinematic 3-Line Lens with Sticker Badge)
+   ========================================================== */
+.verci-lyrics-stack.style-fisheye-v2 {
+  perspective: 800px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100%;
+  padding-bottom: 20px;
+  gap: 28px;
+  text-align: center;
+}
+
+.style-fisheye-v2 .verci-line {
+  text-align: center;
+  transform-origin: center center;
+  transition: transform 0.4s cubic-bezier(0.18, 0.9, 0.25, 1), opacity 0.35s ease, filter 0.35s ease;
+  line-height: 1.35;
+  width: 100%;
+  max-width: 90%;
+  margin: 0 auto;
+}
+
+/* Farthest lines hidden in Fisheye V2 */
+.style-fisheye-v2 .verci-line.far-active {
+  display: none !important;
+}
+
+/* Line -1 (past line) */
+.style-fisheye-v2 .verci-line.past.near-active {
+  font-size: clamp(22px, 3.4vw, 34px);
+  font-weight: 700;
+  transform: perspective(600px) scale(0.72) translateY(-14px) rotateX(20deg);
+  opacity: 0.5;
+  color: var(--verci-dim);
+  filter: blur(0.4px);
+}
+
+/* Line 0 (currently active line) */
+.style-fisheye-v2 .verci-line.active {
+  font-size: clamp(32px, 5.2vw, 54px);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  transform: perspective(600px) scale(1.3) translateY(0) rotateX(0deg);
+  opacity: 1;
+  color: var(--verci-highlight);
+  text-shadow: 0 0 24px var(--verci-glow);
+}
+
+/* Line +1 (next line) */
+.style-fisheye-v2 .verci-line.future.near-active {
+  font-size: clamp(24px, 3.8vw, 38px);
+  font-weight: 800;
+  transform: perspective(600px) scale(0.8) translateY(14px) rotateX(-16deg);
+  opacity: 0.65;
+  color: var(--verci-dim);
+}
+
+/* Photo 2 Signature: White Sticker Badge for actively sung word! */
+.style-fisheye-v2 .verci-word.current {
+  background: #ffffff !important;
+  color: #101015 !important;
+  text-shadow: none !important;
+  padding: 3px 14px;
+  border-radius: 10px;
+  font-weight: 900;
+  transform: scale(1.08) rotate(-1.5deg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  display: inline-block;
+  margin: 0 4px;
+}
+
+.style-fisheye-v2 .verci-word.lit:not(.current) {
+  color: var(--verci-highlight);
+  font-weight: 800;
+}
+
+.style-fisheye-v2 .verci-icon {
+  font-size: 0.9em;
+  margin-left: 6px;
+  vertical-align: middle;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.5));
+}
+
+/* ==========================================================
+   MINIMIZED MODE (Sleek Compact Float Bar)
+   ========================================================== */
+#verci-container.verci-minimized {
+  height: 78px !important;
+  min-height: 78px !important;
+  max-height: 78px !important;
+  width: 380px !important;
+  min-width: 300px !important;
+  border-radius: 16px !important;
+  resize: none !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7) !important;
+  backdrop-filter: blur(28px) !important;
+  overflow: hidden !important;
+}
+
+#verci-container.verci-minimized .verci-track-banner,
+#verci-container.verci-minimized .verci-header-controls,
+#verci-container.verci-minimized #verci-btn-lockscreen {
+  display: none !important;
+}
+
+#verci-container.verci-minimized .verci-titlebar {
+  height: 26px !important;
+  padding: 4px 12px 0 !important;
+  border-bottom: none !important;
+  background: transparent !important;
+}
+
+#verci-container.verci-minimized .verci-brand-text {
+  font-size: 11.5px !important;
+  opacity: 0.8;
+}
+
+#verci-container.verci-minimized .verci-viewport {
+  padding: 0 14px 8px !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+#verci-container.verci-minimized .verci-lyrics-stack {
+  gap: 0 !important;
+  padding-bottom: 0 !important;
+  min-height: auto !important;
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+#verci-container.verci-minimized .verci-line:not(.active) {
+  display: none !important;
+}
+
+#verci-container.verci-minimized .verci-line.active {
+  font-size: 14.5px !important;
+  line-height: 1.3 !important;
+  text-align: center !important;
+  transform: none !important;
+  opacity: 1 !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+#verci-container.verci-minimized .style-fisheye-v2 .verci-word.current,
+#verci-container.verci-minimized .style-neon-capsule .verci-word.current,
+#verci-container.verci-minimized .style-spotlight-stage .verci-word.current {
+  padding: 1px 6px !important;
+  font-size: 13.5px !important;
+  transform: none !important;
+}
+
+#verci-container.verci-minimized .verci-word.current,
+#verci-container.verci-minimized .verci-word.lit {
+  transform: none !important;
+}
+
+/* ==========================================================
+   IMMERSIVE LOCK SCREEN / STANDBY MODE
+   ========================================================== */
+.verci-lockscreen-hud,
+.verci-lockscreen-media {
+  display: none;
+}
+
+#verci-container.verci-lockscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  border-radius: 0 !important;
+  border: none !important;
+  background: radial-gradient(circle at 50% 30%, rgba(20, 20, 28, 0.95) 0%, rgba(5, 5, 8, 0.99) 100%) !important;
+  z-index: 99999 !important;
+  resize: none !important;
+}
+
+#verci-container.verci-lockscreen .verci-titlebar {
+  position: absolute !important;
+  top: 18px !important;
+  right: 24px !important;
+  left: auto !important;
+  width: auto !important;
+  height: auto !important;
+  border: none !important;
+  background: transparent !important;
+  z-index: 100 !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+#verci-container.verci-lockscreen .verci-titlebar-left {
+  overflow: visible !important;
+  flex: none !important;
+  width: auto !important;
+}
+
+#verci-container.verci-lockscreen .verci-header-controls {
+  overflow: visible !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+}
+
+#verci-container.verci-lockscreen .verci-brand {
+  display: none !important;
+}
+
+#verci-container.verci-lockscreen .verci-track-banner {
+  display: none !important;
+}
+
+#verci-container.verci-lockscreen .verci-lockscreen-hud {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 36px;
+  z-index: 2;
+  gap: 4px;
+}
+
+#verci-container.hide-clock .verci-lockscreen-hud {
+  display: none !important;
+}
+
+.verci-lock-clock {
+  font-size: 78px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #ffffff;
+  line-height: 1;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  margin-top: 6px;
+}
+
+.verci-lock-date {
+  font-size: 18px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+/* Background modes: Default (aura), Album artwork, Plain Black */
+.verci-backdrop-album {
+  position: absolute;
+  inset: -30px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(50px) brightness(0.28) saturate(1.4);
+  transform: scale(1.15);
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+#verci-container.verci-bg-album .verci-backdrop-album {
+  opacity: 1;
+}
+
+#verci-container.verci-bg-album .verci-ambient-aura {
+  opacity: 0.22;
+}
+
+#verci-container.verci-bg-black {
+  background: #000000 !important;
+}
+
+#verci-container.verci-bg-black .verci-ambient-aura,
+#verci-container.verci-bg-black .verci-backdrop-album {
+  display: none !important;
+}
+
+/* Zen Mode (Pure Lyrics Mode - Hides all UIs, leaves only lyrics) */
+#verci-container.verci-zen-mode .verci-titlebar,
+#verci-container.verci-zen-mode .verci-lockscreen-hud,
+#verci-container.verci-zen-mode .verci-lockscreen-media,
+#verci-container.verci-zen-mode .verci-track-banner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-8px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+#verci-container.verci-zen-mode .verci-viewport {
+  padding-top: 50px;
+  padding-bottom: 50px;
+}
+
+/* Floating Unhide Button for Zen Mode */
+.verci-zen-unhide-btn {
+  position: absolute;
+  top: 18px;
+  right: 24px;
+  z-index: 99999;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(20, 20, 28, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(16px);
+  cursor: pointer;
+  opacity: 0.4;
+  transition: all 0.25s ease;
+}
+
+.verci-zen-unhide-btn:hover {
+  opacity: 1;
+  background: rgba(30, 30, 42, 0.95);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: scale(1.05);
+}
+
+#verci-container.verci-lockscreen .verci-viewport {
+  padding: 40px 10%;
+}
+
+#verci-container.verci-lockscreen .verci-line {
+  font-size: calc(34px * var(--verci-font-scale, 1));
+  line-height: 1.5;
+  text-align: center;
+}
+
+#verci-container.verci-lockscreen .verci-lockscreen-media {
+  display: block;
+  position: relative;
+  z-index: 2;
+  padding: 16px 24px 24px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+}
+
+.verci-lock-media-inner {
+  max-width: 840px;
+  width: 90%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 12px 20px;
+  backdrop-filter: blur(20px);
+}
+
+.verci-lock-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.verci-lock-info {
+  flex: 0 1 200px;
+  min-width: 120px;
+  max-width: 220px;
+}
+
+.verci-lock-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-lock-artist {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verci-lock-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.verci-media-btn {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.verci-media-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  transform: scale(1.08);
+}
+
+.verci-media-play {
+  background: #ffffff;
+  color: #000000;
+}
+
+.verci-media-play:hover {
+  background: #ffffff;
+  transform: scale(1.1);
+}
+
+.verci-lock-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.verci-lock-time {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.verci-lock-scrubber {
+  flex: 1 1 0;
+  min-width: 50px;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--verci-highlight, #fb6e90) 0%,
+    var(--verci-highlight, #fb6e90) var(--lock-seek-percent, 0%),
+    rgba(255, 255, 255, 0.22) var(--lock-seek-percent, 0%),
+    rgba(255, 255, 255, 0.22) 100%
+  );
+  outline: none;
+  cursor: pointer;
+  transition: height 0.15s ease;
+}
+
+.verci-lock-scrubber:hover {
+  height: 6px;
+}
+
+.verci-lock-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  opacity: 0.9;
+}
+
+.verci-lock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.verci-btn-exit-lock {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  color: #ffffff;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.verci-btn-exit-lock:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #ef4444;
+  transform: scale(1.08);
+}
+
+.verci-btn-zen-toggle.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--verci-highlight, #fb6e90);
+}
+
+/* Loading & Empty states */
+.verci-loading-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  gap: 14px;
+}
+
+.verci-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: var(--verci-highlight);
+  border-radius: 50%;
+  animation: verci-spin 0.8s linear infinite;
+}
+
+@keyframes verci-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.verci-loading-text {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 500;
+}
+
+.verci-empty-message {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 40px 20px;
+}
+
+/* Redesigned Liner Multi-Provider Island - Compact pill that expands on hover */
+.verci-provider-island {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 2px 7px 2px 5px;
+  gap: 3px;
+  backdrop-filter: blur(20px);
+  user-select: none;
+  flex-shrink: 0;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  max-width: 95px;
+  overflow: hidden;
+}
+
+.verci-provider-island:hover,
+.verci-provider-island:focus-within {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  max-width: 300px;
+  padding: 2px 5px;
+}
+
+.verci-prov-nav {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 14px;
+  font-weight: 700;
+  width: 0;
+  max-width: 0;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.verci-provider-island:hover .verci-prov-nav,
+.verci-provider-island:focus-within .verci-prov-nav {
+  width: 20px;
+  max-width: 20px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.verci-prov-nav:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.verci-prov-nav:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.verci-prov-nav:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.verci-prov-pill {
+  background: transparent;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 999px;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+}
+
+.verci-prov-pill:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.verci-prov-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1ed760;
+  box-shadow: 0 0 8px #1ed760;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.verci-prov-dot.dot-word_level,
+.verci-prov-dot.dot-syllable_level {
+  background: #1ed760;
+  box-shadow: 0 0 8px #1ed760;
+}
+
+.verci-prov-dot.dot-line_level {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+
+.verci-prov-dot.dot-plain {
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: none;
+}
+
+.verci-prov-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+.verci-prov-sync-badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0;
+  border-radius: 5px;
+  white-space: nowrap;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.verci-provider-island:hover .verci-prov-sync-badge,
+.verci-provider-island:focus-within .verci-prov-sync-badge {
+  max-width: 120px;
+  opacity: 1;
+  padding: 1.5px 6px;
+  pointer-events: auto;
+  margin-left: 2px;
+}
+
+.verci-prov-sync-badge.sync-word_level,
+.verci-prov-sync-badge.sync-syllable_level {
+  background: rgba(30, 215, 96, 0.2);
+  color: #1ed760;
+  border: 1px solid rgba(30, 215, 96, 0.35);
+}
+
+.verci-prov-sync-badge.sync-line_level {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.verci-prov-sync-badge.sync-plain {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.verci-prov-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+  margin-left: 0;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.verci-provider-island:hover .verci-prov-count,
+.verci-provider-island:focus-within .verci-prov-count {
+  max-width: 40px;
+  opacity: 1;
+  margin-left: 2px;
+}
+
+/* Background vocal sub-lines & spans (TTML x-bg) */
+.verci-bg-vocal-line {
+  font-size: 0.76em;
+  opacity: 0.78;
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.verci-word-bg {
+  font-size: 0.85em;
+  opacity: 0.82;
+  font-style: italic;
+}
+
+/* Smooth sub-word karaoke sweep for standard gradient styles */
+.verci-lyrics-stack.style-visual .verci-word.current {
+  background-image: linear-gradient(
+    to right,
+    #ffffff 0%,
+    #ffffff var(--word-progress, 100%),
+    var(--verci-highlight, #fb6e90) var(--word-progress, 100%),
+    rgba(255, 255, 255, 0.45) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 12px var(--verci-glow));
+}
+
+/* Clean non-lyric intro indicator (never sticker, cleanly hides before lyrics start) */
+.verci-intro-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.verci-intro-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--verci-highlight, #fb6e90);
+  opacity: 0.4;
+  box-shadow: 0 0 10px var(--verci-glow, rgba(251, 110, 144, 0.4));
+  animation: verci-intro-pulse 1.3s ease-in-out infinite;
+}
+
+.verci-intro-dot:nth-child(2) {
+  animation-delay: 0.22s;
+}
+
+.verci-intro-dot:nth-child(3) {
+  animation-delay: 0.44s;
+}
+
+@keyframes verci-intro-pulse {
+  0%, 100% {
+    transform: scale(0.85);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.95;
+    box-shadow: 0 0 14px var(--verci-highlight, #fb6e90);
+  }
+}
+
+/* ==========================================================
+   LYRICS++ CUSTOMIZER POPOVER MENU
+   ========================================================== */
+.verci-customizer-popover {
+  position: absolute;
+  top: 54px;
+  right: 12px;
+  width: 320px;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 70px);
+  background: rgba(18, 18, 24, 0.95);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 1px rgba(255, 255, 255, 0.25);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+  animation: verciPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top right;
+}
+
+.verci-customizer-popover.hidden {
+  display: none !important;
+}
+
+@keyframes verciPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.verci-customizer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.verci-customizer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffffff;
+}
+
+.verci-customizer-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.verci-customizer-close {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.verci-customizer-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.verci-customizer-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.verci-custom-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.verci-custom-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4e4e7;
+}
+
+.verci-custom-val {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--verci-highlight, #fb6e90);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.verci-custom-slider {
+  width: 100%;
+  height: 5px;
+  -webkit-appearance: none;
+  appearance: none;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.verci-custom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.verci-custom-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.verci-custom-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+  margin: 2px 0;
+}
+
+.verci-custom-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.verci-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  gap: 10px;
+}
+
+.verci-toggle-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.verci-toggle-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e4e4e7;
+}
+
+.verci-toggle-desc {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* iOS-style mini switch */
+.verci-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  position: relative;
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.25s ease;
+}
+
+.verci-switch:checked {
+  background: var(--verci-highlight, #fb6e90);
+}
+
+.verci-switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.verci-switch:checked::before {
+  transform: translateX(16px);
+}
+
+.verci-customizer-footer {
+  padding-top: 4px;
+}
+
+.verci-btn-reset-custom {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.verci-btn-reset-custom:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.verci-btn-reset-custom:active {
+  transform: scale(0.98);
+}
+
+/* ==========================================================
+   STYLE 8: BRAT (bratgenerator.com White / Custom Full Canvas)
+   ========================================================== */
+#verci-container.verci-style-brat,
+#verci-container.verci-style-brat.verci-lockscreen {
+  background: var(--verci-brat-bg, #ffffff) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#verci-container.verci-style-brat .verci-ambient-aura,
+#verci-container.verci-style-brat .verci-backdrop-album {
+  display: none !important;
+}
+
+/* Adaptive dark controls when Brat background is light (floating + fullscreen) */
+#verci-container.verci-style-brat.verci-brat-light-bg {
+  border-color: rgba(0, 0, 0, 0.14);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-titlebar {
+  background: rgba(0, 0, 0, 0.03);
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-brand-text,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-tool-btn,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-track-name,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lock-clock,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lock-title,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-media-btn,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-btn-exit-lock,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-offset-badge,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-offset-btn,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-prov-pill,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-prov-nav {
+  color: rgba(0, 0, 0, 0.85);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-track-artist,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lock-date,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lock-artist,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lock-time {
+  color: rgba(0, 0, 0, 0.58);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-select,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-offset-wrap,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-provider-island {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.14);
+  color: #111111;
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-track-banner {
+  background: rgba(0, 0, 0, 0.04);
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lockscreen-media {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.08), transparent);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-lock-media-inner {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-zen-unhide-btn {
+  background: rgba(255, 255, 255, 0.85);
+  color: #111111;
+  border-color: rgba(0, 0, 0, 0.18);
+}
+
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-empty-message,
+#verci-container.verci-style-brat.verci-brat-light-bg .verci-loading-text {
+  color: var(--verci-brat-text, #000000);
+}
+
+/* Brat Lyrics Stack: Compact locked-width block on full Brat background */
+.verci-lyrics-stack.style-brat {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  width: 340px;
+  max-width: 88%;
+  margin: 0 auto;
+  min-height: auto;
+  padding: 28px 8px;
+  gap: 12px;
+}
+
+#verci-container.verci-lockscreen .verci-lyrics-stack.style-brat {
+  width: 360px;
+  max-width: 86vw;
+  padding: 36px 8px;
+}
+
+.style-brat .verci-line {
+  font-family: "Arial Narrow", "Nimbus Sans Narrow", "Roboto Condensed", Arial, sans-serif;
+  font-stretch: condensed;
+  font-weight: 500;
+  text-transform: lowercase;
+  color: var(--verci-brat-text, #000000);
+  font-size: calc(34px * var(--verci-font-scale, 1));
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-align: justify;
+  text-align-last: justify;
+  width: 100%;
+  margin: 0;
+  padding: 4px 0;
+  border-radius: 0;
+  transform-origin: center top;
+  transform: scaleY(1.06);
+  filter: blur(0.65px);
+  -webkit-font-smoothing: antialiased;
+}
+
+.style-brat .verci-line:hover {
+  background: transparent;
+}
+
+.style-brat .verci-line.single-word {
+  text-align: left;
+  text-align-last: left;
+}
+
+#verci-container.verci-lockscreen .style-brat .verci-line {
+  width: 100%;
+  max-width: 100%;
+  font-size: calc(38px * var(--verci-font-scale, 1));
+  line-height: 1.08;
+  text-align: justify;
+  text-align-last: justify;
+}
+
+#verci-container.verci-lockscreen .style-brat .verci-line.single-word {
+  text-align: left;
+  text-align-last: left;
+}
+
+/* Synced mode: show only active line like bratgenerator.com canvas */
+.style-brat .verci-line:not(.active):not(.plain) {
+  display: none !important;
+}
+
+.style-brat .verci-line.plain {
+  opacity: 0.92;
+  margin-bottom: 18px;
+}
+
+/* Words stay inline and unsung words are display:none so visible words justify edge-to-edge */
+.style-brat .verci-word {
+  display: none;
+  margin: 0;
+  padding: 0;
+  color: var(--verci-brat-text, #000000);
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+  font-weight: inherit;
+}
+
+.style-brat .verci-line.plain .verci-word,
+.style-brat .verci-line.active .verci-word.lit,
+.style-brat .verci-line.active .verci-word.current {
+  display: inline;
+  color: var(--verci-brat-text, #000000) !important;
+  opacity: 1;
+  font-weight: inherit;
+  transform: none;
+  text-shadow: none !important;
+}
+
+.style-brat .verci-bg-vocal-line {
+  margin-top: 10px;
+  font-size: 0.72em;
+  opacity: 0.8;
+  text-align: justify;
+  text-align-last: justify;
+}
+
+.style-brat .verci-intro-dot {
+  background: var(--verci-brat-text, #000000);
+  box-shadow: none;
+}
+
+#verci-container.verci-minimized.verci-style-brat .verci-line.active {
+  text-align: center !important;
+  text-align-last: center !important;
+  transform: none !important;
+  filter: blur(0.3px) !important;
+  max-width: 100% !important;
+}
+
+/* Customizer Brat Color Controls */
+.verci-brat-color-pickers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.verci-color-chip-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #e4e4e7;
+  cursor: pointer;
+}
+
+.verci-color-chip-label input[type="color"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.verci-color-chip-label input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.verci-color-chip-label input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 5px;
+}
+
+.verci-brat-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.verci-brat-preset-btn {
+  flex: 1 1 auto;
+  min-width: 48px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font-family: "Arial Narrow", Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: lowercase;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.verci-brat-preset-btn:hover {
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 768px) {
+  #verci-container:not(.verci-lockscreen) {
+    top: 60px !important;
+    left: 10px !important;
+    right: 10px !important;
+    width: calc(100vw - 20px) !important;
+    height: calc(100dvh - 130px) !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100vw !important;
+    max-height: 100dvh !important;
+    border-radius: 16px;
+    resize: none !important;
+  }
+
+  #verci-container.verci-lockscreen {
+    top: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+
+  .verci-hud-island {
+    max-width: calc(100vw - 32px);
+  }
+
+  .verci-controls-drawer {
+    width: calc(100vw - 32px);
+    right: 16px;
+  }
+
+  .verci-lyrics-stack:not(.style-brat) .verci-line {
+    font-size: calc(1.5rem * var(--verci-font-scale, 1)) !important;
+  }
+}
+
+

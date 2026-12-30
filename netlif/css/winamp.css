@@ -1,0 +1,423 @@
+/* Spotiplus Web - Winamp 2 Mini Player Styling */
+/* Exact pixel positions matching classic Winamp 2 / Spotiplus layout */
+
+#winamp-container {
+  position: fixed;
+  top: 80px;
+  right: 40px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 0px;
+  image-rendering: pixelated;
+  user-select: none;
+  filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.75));
+}
+
+.winamp-window {
+  width: 275px;
+  position: relative;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+
+/* Main Window */
+#winamp-main {
+  height: 116px;
+  background: url('../assets/skin/main.png') no-repeat;
+  background-size: 275px 116px;
+}
+
+#winamp-main.shaded {
+  height: 14px;
+  overflow: hidden;
+}
+
+/* Titlebar */
+.winamp-titlebar {
+  width: 275px;
+  height: 14px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  cursor: grab;
+  display: flex;
+}
+
+.winamp-titlebar:active {
+  cursor: grabbing;
+}
+
+.winamp-win-btn {
+  width: 9px;
+  height: 9px;
+  position: absolute;
+  top: 3px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+#winamp-main-minimize { left: 244px; }
+#winamp-main-shade { left: 254px; }
+#winamp-main-close { left: 264px; }
+
+/* Status indicator (Play/Pause) */
+#winamp-play-status {
+  position: absolute;
+  left: 26px;
+  top: 28px;
+  width: 9px;
+  height: 9px;
+}
+
+.status-playing {
+  background: url('../assets/skin/playpaus.png') 0 0 no-repeat;
+}
+.status-paused {
+  background: url('../assets/skin/playpaus.png') -9px 0 no-repeat;
+}
+
+/* Time Display */
+#winamp-time {
+  position: absolute;
+  left: 48px;
+  top: 26px;
+  width: 52px;
+  height: 13px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  cursor: pointer;
+}
+
+.digit {
+  width: 9px;
+  height: 13px;
+  font-family: monospace;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 13px;
+  color: #1ed760;
+  text-align: center;
+  background: #000;
+  text-shadow: 0 0 4px rgba(30, 215, 96, 0.7);
+}
+
+.colon {
+  width: 6px;
+  color: #1ed760;
+  text-align: center;
+  font-size: 11px;
+}
+
+/* Scrolling Marquee */
+.winamp-marquee-wrap {
+  position: absolute;
+  left: 111px;
+  top: 27px;
+  width: 154px;
+  height: 6px;
+  overflow: hidden;
+  background: #000;
+  display: flex;
+  align-items: center;
+}
+
+#winamp-marquee {
+  font-family: monospace;
+  font-size: 8px;
+  color: #1ed760;
+  white-space: nowrap;
+  letter-spacing: 0.5px;
+}
+
+/* Kbps & Khz info */
+.winamp-kbps {
+  position: absolute;
+  left: 111px;
+  top: 43px;
+  font-family: monospace;
+  font-size: 8px;
+  color: #1ed760;
+}
+
+.winamp-khz {
+  position: absolute;
+  left: 156px;
+  top: 43px;
+  font-family: monospace;
+  font-size: 8px;
+  color: #1ed760;
+}
+
+/* Visualizer Canvas */
+#winamp-vis-canvas {
+  position: absolute;
+  left: 24px;
+  top: 43px;
+  width: 75px;
+  height: 16px;
+  cursor: pointer;
+  background-color: #0f1114;
+}
+
+/* Transport Buttons (Prev, Play, Pause, Stop, Next, Eject) */
+.winamp-cbutton {
+  position: absolute;
+  top: 88px;
+  height: 18px;
+  background: url('../assets/skin/cbuttons.png') no-repeat;
+  border: none;
+  cursor: pointer;
+}
+
+#winamp-btn-prev {
+  left: 16px;
+  width: 23px;
+  background-position: 0 0;
+}
+#winamp-btn-prev:active { background-position: 0 -18px; }
+
+#winamp-btn-play {
+  left: 39px;
+  width: 23px;
+  background-position: -23px 0;
+}
+#winamp-btn-play:active { background-position: -23px -18px; }
+
+#winamp-btn-pause {
+  left: 62px;
+  width: 23px;
+  background-position: -46px 0;
+}
+#winamp-btn-pause:active { background-position: -46px -18px; }
+
+#winamp-btn-stop {
+  left: 85px;
+  width: 23px;
+  background-position: -69px 0;
+}
+#winamp-btn-stop:active { background-position: -69px -18px; }
+
+#winamp-btn-next {
+  left: 108px;
+  width: 22px;
+  background-position: -92px 0;
+}
+#winamp-btn-next:active { background-position: -92px -18px; }
+
+#winamp-btn-eject {
+  left: 136px;
+  top: 89px;
+  width: 22px;
+  height: 16px;
+  background-position: -114px 0;
+}
+#winamp-btn-eject:active { background-position: -114px -16px; }
+
+/* Shuffle & Repeat */
+.winamp-shufrep {
+  position: absolute;
+  top: 89px;
+  height: 15px;
+  background: url('../assets/skin/shufrep.png') no-repeat;
+  border: none;
+  cursor: pointer;
+}
+
+#winamp-btn-shuffle {
+  left: 164px;
+  width: 47px;
+  background-position: -28px 0;
+}
+#winamp-btn-shuffle.active { background-position: -28px -15px; }
+
+#winamp-btn-repeat {
+  left: 210px;
+  width: 28px;
+  background-position: 0 0;
+}
+#winamp-btn-repeat.active { background-position: 0 -15px; }
+
+/* EQ & PL Toggle Buttons */
+.winamp-toggle-btn {
+  position: absolute;
+  top: 58px;
+  height: 12px;
+  width: 23px;
+  background: url('../assets/skin/shufrep.png') no-repeat;
+  border: none;
+  cursor: pointer;
+}
+
+#winamp-btn-eq {
+  left: 219px;
+  background-position: 0 -61px;
+}
+#winamp-btn-eq.active { background-position: 0 -73px; }
+
+#winamp-btn-pl {
+  left: 242px;
+  background-position: -23px -61px;
+}
+#winamp-btn-pl.active { background-position: -23px -73px; }
+
+/* Position Seeker Bar */
+#winamp-seek-track {
+  position: absolute;
+  left: 16px;
+  top: 72px;
+  width: 248px;
+  height: 10px;
+  cursor: pointer;
+}
+
+#winamp-seek-thumb {
+  position: absolute;
+  top: 0px;
+  left: 0px;
+  width: 29px;
+  height: 10px;
+  background: url('../assets/skin/posbar.png') -248px 0 no-repeat;
+  pointer-events: none;
+}
+
+/* Volume Slider */
+#winamp-vol-slider {
+  position: absolute;
+  left: 107px;
+  top: 57px;
+  width: 68px;
+  height: 13px;
+  -webkit-appearance: none;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+
+#winamp-vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 11px;
+  background: url('../assets/skin/volume.png') 0 -422px no-repeat;
+  cursor: pointer;
+}
+
+/* ================= Equalizer Window ================= */
+#winamp-eq {
+  height: 116px;
+  background: url('../assets/skin/eqmain.png') no-repeat;
+  background-size: 275px 116px;
+}
+
+#winamp-eq-close {
+  left: 264px;
+  top: 3px;
+}
+
+#winamp-eq-on {
+  position: absolute;
+  left: 14px;
+  top: 18px;
+  width: 26px;
+  height: 12px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+#winamp-eq-presets {
+  position: absolute;
+  left: 217px;
+  top: 18px;
+  width: 44px;
+  height: 12px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.winamp-eq-sliders-row {
+  display: flex;
+  position: absolute;
+  left: 21px;
+  top: 38px;
+  gap: 15px;
+}
+
+.eq-band-slider {
+  -webkit-appearance: slider-vertical;
+  width: 14px;
+  height: 63px;
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+}
+
+/* ================= Playlist Window ================= */
+#winamp-playlist {
+  min-height: 116px;
+  background: #0f1114 url('../assets/skin/pledit.png') no-repeat;
+  border: 1px solid #2a3038;
+}
+
+.winamp-playlist-header {
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  color: #1ed760;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#winamp-playlist-items {
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: monospace;
+  font-size: 11px;
+  color: #a9b1bc;
+}
+
+.winamp-pl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.winamp-pl-row:hover {
+  background: #1d2127;
+}
+
+.winamp-pl-row.current {
+  color: #1ed760;
+  font-weight: 700;
+  background: #1d2127;
+}
+
+.pl-num {
+  width: 24px;
+  color: #6e7784;
+}
+
+.pl-title {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+}
+
+.pl-time {
+  width: 40px;
+  text-align: right;
+  color: #6e7784;
+}

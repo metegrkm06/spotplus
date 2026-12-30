@@ -1,10 +1,11 @@
-// Spotifast Web - Playback controller
+// Spotiplus Web - Playback controller
 // Real playback through the Spotify Web Playback SDK (this browser appears as the
-// "Spotifast Web" Spotify Connect device) and the Web API player endpoints, so it
+// "Spotiplus Web" Spotify Connect device) and the Web API player endpoints, so it
 // can also control playback on your phone, speakers or desktop apps.
 
 import { state, events, toast } from './state.js';
 import { spotify, uriId } from './spotify-api.js';
+import { buildEqCurve } from './eq-engine.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const REPEAT = ['off', 'context', 'track'];
@@ -62,9 +63,49 @@ class PlaybackController {
       toast(`Player ${kind} error: ${message}${hint}`, 'error', 9000);
     });
 
+    this._initMediaSession();
     this.tickTimer = setInterval(() => this._tick(), 250);
     this.pollTimer = setInterval(() => this.poll(), 5000);
     this.poll();
+  }
+
+  _initMediaSession() {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const bind = (action, fn) => {
+      try {
+        ms.setActionHandler(action, fn);
+      } catch {}
+    };
+    bind('play', () => this.resume());
+    bind('pause', () => this.pause());
+    bind('previoustrack', () => this.previous());
+    bind('nexttrack', () => this.next());
+    bind('seekto', (details) => {
+      if (typeof details?.seekTime === 'number') {
+        this.seek(details.seekTime * 1000);
+      }
+    });
+  }
+
+  _updateMediaSession(track) {
+    if (!('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    try {
+      ms.playbackState = state.playback.isPlaying ? 'playing' : 'paused';
+      if (!track) return;
+      const artwork = (track.album?.images || []).map((img) => ({
+        src: img.url,
+        sizes: img.width && img.height ? `${img.width}x${img.height}` : '300x300',
+        type: 'image/jpeg',
+      }));
+      ms.metadata = new MediaMetadata({
+        title: track.name || 'SpotiPlus Web',
+        artist: track.artists?.map((a) => a.name).join(', ') || '',
+        album: track.album?.name || '',
+        artwork,
+      });
+    } catch {}
   }
 
   stop() {
@@ -93,6 +134,7 @@ class PlaybackController {
     state.playback.durationMs = track?.duration_ms || 0;
     if (track && track.uri !== this.lastTrackUri) {
       this.lastTrackUri = track.uri;
+      this._updateMediaSession(track);
       events.emit('playback:track', track);
       this.refreshQueue();
       if (track.type === 'track') {
@@ -102,6 +144,13 @@ class PlaybackController {
         });
       }
     }
+  }
+
+  _syncMediaSessionState() {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.playbackState = state.playback.isPlaying ? 'playing' : 'paused';
+    } catch {}
   }
 
   _fromSdk(s) {
@@ -115,14 +164,19 @@ class PlaybackController {
     p.activeDeviceId = p.deviceId;
     this._setPosition(s.position);
     if (t) this._applyTrack(normalizeTrack(t));
+    this._syncMediaSessionState();
     events.emit('playback:state', { isPlaying: p.isPlaying, track: p.currentTrack });
   }
 
   async poll() {
     try {
+      const t0 = performance.now();
       const s = await spotify.playerState();
+      const rtt = performance.now() - t0;
       if (!s) return;
       const p = state.playback;
+      const wasPlaying = p.isPlaying;
+      const prevTrackUri = p.currentTrack?.uri;
       p.isPlaying = !!s.is_playing;
       p.shuffle = !!s.shuffle_state;
       p.repeat = s.repeat_state || 'off';
@@ -134,8 +188,38 @@ class PlaybackController {
           events.emit('playback:volume', { volume: p.volume, isMuted: p.isMuted });
         }
       }
-      this._setPosition(s.progress_ms || 0);
       if (s.item) this._applyTrack(normalizeTrack(s.item));
+      this._syncMediaSessionState();
+
+      // Prefer exact 0ms hardware clock from local Web Playback SDK when active
+      let sdkPos = null;
+      if (spotify.player && (!p.deviceId || p.activeDeviceId === p.deviceId)) {
+        try {
+          const localState = await spotify.player.getCurrentState();
+          if (localState && localState.track_window?.current_track) {
+            sdkPos = localState.position;
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+
+      if (sdkPos !== null) {
+        this._setPosition(sdkPos);
+      } else {
+        const rawProgress = s.progress_ms || 0;
+        const compensated = p.isPlaying ? rawProgress + Math.round(rtt * 0.65) : rawProgress;
+        const currentExtrapolated = p.isPlaying
+          ? this.anchorPos + (performance.now() - this.anchorTs)
+          : this.anchorPos;
+        const trackChanged = p.currentTrack?.uri !== prevTrackUri;
+        const playStateChanged = p.isPlaying !== wasPlaying;
+        // Only snap clock on external Connect poll if drift > 650ms or state/track changed
+        if (trackChanged || playStateChanged || !p.isPlaying || Math.abs(currentExtrapolated - compensated) > 650) {
+          this._setPosition(compensated);
+        }
+      }
+
       events.emit('playback:state', { isPlaying: p.isPlaying, track: p.currentTrack });
     } catch (e) {
       if (e.status === 401 || e.status === 403) return; // surfaced elsewhere
@@ -143,12 +227,12 @@ class PlaybackController {
     }
   }
 
-  async refreshQueue() {
+  async refreshQueue(emitEvent = true) {
     try {
       const q = await spotify.queueInfo();
       state.queue.current = normalizeTrack(q.currently_playing);
       state.queue.next = (q.queue || []).map(normalizeTrack).filter(Boolean);
-      events.emit('queue:changed');
+      if (emitEvent) events.emit('queue:changed');
     } catch {
       /* queue is optional */
     }
@@ -170,7 +254,10 @@ class PlaybackController {
         }
       }
       if (e.status === 403) toast(`Spotify refused this action: ${e.message}`, 'error');
-      else if (e.status === 404) toast('No active Spotify device. Open the device menu and pick "Spotifast Web".', 'error');
+      else if (e.status === 404) {
+        const myDev = (state.settings.deviceName || '').trim() || 'SpotiPlus Web';
+        toast(`No active Spotify device. Open the device menu and pick "${myDev}".`, 'error');
+      }
       else toast(`Playback error: ${e.message}`, 'error');
       throw e;
     }
@@ -181,15 +268,53 @@ class PlaybackController {
     await this.poll();
   }
 
-  playContext(contextUri, offsetUri) {
+  playContext(contextUri, offsetUri, totalTracks = 0) {
     spotify.activateElement();
-    return this.command(() => spotify.play({ contextUri, offset: offsetUri })).then(() => this._afterCommand());
+    let offset = offsetUri;
+    if (offset === undefined && state.playback.shuffle && totalTracks > 1) {
+      offset = Math.floor(Math.random() * totalTracks);
+    }
+    return this.command(() => spotify.play({ contextUri, offset })).then(() => this._afterCommand());
   }
 
-  playUris(uris, index = 0) {
+  shuffleArray(arr) {
+    const out = [...arr];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+
+  playUris(uris, index = 0, { respectShuffle = false } = {}) {
     spotify.activateElement();
-    const window_ = uris.slice(index, index + 100);
+    let list = uris;
+    let startIdx = index;
+    if (respectShuffle && state.playback.shuffle && list.length > 1) {
+      list = this.shuffleArray(list);
+      startIdx = 0;
+    }
+    const window_ = list.slice(startIdx, startIdx + 100);
     return this.command(() => spotify.play({ uris: window_ })).then(() => this._afterCommand());
+  }
+
+  async shufflePlayContext(contextUri, totalTracks = 0) {
+    spotify.activateElement();
+    state.playback.shuffle = true;
+    events.emit('playback:state', { isPlaying: state.playback.isPlaying, track: state.playback.currentTrack });
+    await this.command(() => spotify.setShuffle(true)).catch(() => {});
+    const offset = totalTracks > 1 ? Math.floor(Math.random() * totalTracks) : undefined;
+    return this.command(() => spotify.play({ contextUri, offset })).then(() => this._afterCommand());
+  }
+
+  async shufflePlayUris(uris) {
+    if (!uris?.length) return;
+    spotify.activateElement();
+    state.playback.shuffle = true;
+    events.emit('playback:state', { isPlaying: state.playback.isPlaying, track: state.playback.currentTrack });
+    await this.command(() => spotify.setShuffle(true)).catch(() => {});
+    const shuffled = this.shuffleArray(uris).slice(0, 100);
+    return this.command(() => spotify.play({ uris: shuffled })).then(() => this._afterCommand());
   }
 
   playTrack(track) {
@@ -198,6 +323,7 @@ class PlaybackController {
 
   pause() {
     state.playback.isPlaying = false;
+    this._syncMediaSessionState();
     events.emit('playback:state', { isPlaying: false, track: state.playback.currentTrack });
     return this.command(() => spotify.pause()).then(() => this._afterCommand()).catch(() => {});
   }
@@ -205,6 +331,7 @@ class PlaybackController {
   resume() {
     spotify.activateElement();
     state.playback.isPlaying = true;
+    this._syncMediaSessionState();
     this._setPosition(state.playback.positionMs);
     events.emit('playback:state', { isPlaying: true, track: state.playback.currentTrack });
     return this.command(() => spotify.play()).then(() => this._afterCommand()).catch(() => {});
@@ -284,7 +411,26 @@ class PlaybackController {
 
   // ---------- Visualizer feed ----------
   // Spotify streams are DRM protected, so browsers cannot read the real audio samples.
-  // The visualizers are driven by a beat-synchronised animation while music plays.
+  // The visualizers are driven by a beat-synchronised animation while music plays,
+  // shaped by the active Equalizer response curve when EQ is enabled.
+  _getEqCurveMult(binIdx, totalBins) {
+    if (!state.settings.eqOn) return 1;
+    const key = `${state.settings.eqPreampDb}:${(state.settings.eqBandsDb || []).join(',')}`;
+    if (this._eqCurveKey !== key) {
+      this._eqCurveKey = key;
+      this._eqCurve = buildEqCurve(state.settings.eqBandsDb || [], state.settings.eqPreampDb || 0);
+      this._eqWeights = new Float32Array(totalBins);
+      const minLog = Math.log10(20);
+      const maxLog = Math.log10(20000);
+      for (let i = 0; i < totalBins; i++) {
+        const hz = Math.pow(10, minLog + (i / (totalBins - 1)) * (maxLog - minLog));
+        const db = this._eqCurve.dbAt(hz);
+        this._eqWeights[i] = Math.max(0.2, Math.min(2.4, Math.pow(10, db / 24)));
+      }
+    }
+    return this._eqWeights?.[binIdx] ?? 1;
+  }
+
   getFrequencyData() {
     const out = new Uint8Array(256);
     if (!state.playback.isPlaying) return out;
@@ -293,7 +439,8 @@ class PlaybackController {
     for (let i = 0; i < out.length; i++) {
       const shape = Math.exp(-i / 70);
       const wob = 0.55 + 0.45 * Math.sin(t * (1.3 + (i % 7) * 0.37) + i * 0.9);
-      const v = shape * (0.35 + 0.65 * beat * (i < 24 ? 1 : 0.6)) * wob + Math.random() * 0.06 * shape;
+      const eqMult = this._getEqCurveMult(i, out.length);
+      const v = (shape * (0.35 + 0.65 * beat * (i < 24 ? 1 : 0.6)) * wob + Math.random() * 0.06 * shape) * eqMult;
       out[i] = Math.max(0, Math.min(255, v * 255 * 1.15));
     }
     return out;

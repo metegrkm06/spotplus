@@ -1,0 +1,17 @@
+{
+  "name": "spotiplus-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SpotiPlus Web mobile wrapper for Android APK and iOS IPA builds",
+  "scripts": {
+    "cap:add:android": "npx cap add android",
+    "cap:add:ios": "npx cap add ios",
+    "cap:sync": "npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
+  }
+}

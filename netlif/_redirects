@@ -1,0 +1,7 @@
+# Spotiplus Web - Netlify Redirects
+# 1. API Endpoints routed to Netlify Serverless Functions
+/api/lyrics    /.netlify/functions/lyrics    200
+/api/pair/*    /.netlify/functions/pair      200
+
+# 2. SPA Fallback: Route all frontend paths to index.html with HTTP 200
+/*             /index.html                   200
