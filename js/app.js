@@ -24,8 +24,8 @@ class App {
       return;
     }
 
-    if (location.hostname === 'localhost') {
-      // Spotify only accepts loopback IP redirect URIs.
+    if (location.protocol === 'http:' && location.hostname === 'localhost') {
+      // Spotify only accepts loopback IP redirect URIs on local HTTP servers.
       location.replace(location.href.replace('localhost', '127.0.0.1'));
       return;
     }
