@@ -27,35 +27,43 @@ jobs:
           fi
           npx cap sync ios
 
-      - name: Configure iOS 12.0 target & background audio mode
+      - name: Configure background audio mode in Info.plist
         run: |
           PLIST="ios/App/App/Info.plist"
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST" || true
-          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 12.0;/g' ios/App/App.xcodeproj/project.pbxproj
-          if [ -f "ios/App/Podfile" ]; then
-            sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '12.0'/g" ios/App/Podfile
-            cd ios/App && pod install --repo-update || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST" 2>/dev/null || true
+
+      - name: Ensure CocoaPods dependencies are installed
+        working-directory: ios/App
+        run: |
+          if [ -f "Podfile" ]; then
+            pod install
           fi
 
       - name: Build unsigned iOS app
         working-directory: ios/App
         run: |
+          if [ -d "App.xcworkspace" ]; then
+            TARGET_ARGS="-workspace App.xcworkspace"
+          else
+            TARGET_ARGS="-project App.xcodeproj"
+          fi
           xcodebuild \
-            -workspace App.xcworkspace \
+            $TARGET_ARGS \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
             clean build
 
       - name: Package unsigned IPA
         working-directory: ios/App
         run: |
+          rm -rf Payload SpotiPlus-Web-unsigned.ipa
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/App.app Payload/
           zip -r SpotiPlus-Web-unsigned.ipa Payload
