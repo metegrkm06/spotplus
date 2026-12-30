@@ -7,7 +7,8 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-14
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,18 +35,8 @@ jobs:
           sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 12.0;/g' ios/App/App.xcodeproj/project.pbxproj
           if [ -f "ios/App/Podfile" ]; then
             sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '12.0'/g" ios/App/Podfile
-            cat << 'EOF' >> ios/App/Podfile
-
-          post_install do |installer|
-            installer.pods_project.targets.each do |target|
-              target.build_configurations.each do |config|
-                config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '12.0'
-                config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
-              end
-            end
-          end
-          EOF
-            cd ios/App && pod install --repo-update
+            printf "\npost_install do |installer|\n  installer.pods_project.targets.each do |target|\n    target.build_configurations.each do |config|\n      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '12.0'\n      config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'\n    end\n  end\nend\n" >> ios/App/Podfile
+            cd ios/App && pod install
           fi
 
       - name: Build unsigned iOS 12.0+ app
